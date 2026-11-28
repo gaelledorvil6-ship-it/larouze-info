@@ -1,6 +1,10 @@
 import fs from 'fs';
 import path from 'path';
 import { execFileSync } from 'child_process';
+import { fileURLToPath } from 'url';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
 
 const TOKEN = process.env.TELEGRAM_BOT_TOKEN || '9175279830:AAEmFqUuaLmqL42LFfDUKGX12VMd4DZmzRE';
 const DEFAULT_CHAT_ID = process.env.TELEGRAM_CHAT_ID || '6205371644';
@@ -8,8 +12,10 @@ const API_BASE = `https://api.telegram.org/bot${TOKEN}`;
 const FILE_BASE = `https://api.telegram.org/file/bot${TOKEN}`;
 const CURL_BIN = process.platform === 'win32' ? 'curl.exe' : 'curl';
 const USER_AGENT = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36';
+const WIKI_UA = 'LarouzeInfoBot/1.0 (https://gaelledorvil6-ship-it.github.io/larouze-info/; contact@larouze.info)';
 
 const WORK_DIR = process.cwd();
+const HISTORY_PATH = path.join(__dirname, 'published_history.json');
 
 let lastUserTextTopic = '';
 let lastUserTextTime = 0;
@@ -56,12 +62,19 @@ function decodeHtml(str) {
     .trim();
 }
 
+function cleanSourceSuffix(title) {
+  return decodeHtml(title)
+    .replace(/\s+[-|–—]\s+[A-Za-z0-9\s.&'’]+$/g, '')
+    .replace(/^By\s+[A-Za-z\s.]+\s*/i, '')
+    .trim();
+}
+
 function polishCreoleTerms(str) {
   if (!str) return '';
   return decodeHtml(str)
     .replace(/\bHaïti\b/gi, 'Ayiti')
     .replace(/\bHaiti\b/gi, 'Ayiti')
-    .replace(/\bHaitian\b/gi, 'Ayisyen')
+    .replace(/\bHaitian(s)?\b/gi, 'Ayisyen')
     .replace(/\bHaïtien(ne)?s?\b/gi, 'Ayisyen')
     .replace(/\bPort-au-Prince\b/gi, 'Pòtoprens')
     .replace(/\bCap-Haïtien\b/gi, 'Okap')
@@ -76,55 +89,83 @@ function polishCreoleTerms(str) {
     .replace(/\bNations League\b/gi, 'Lig Nasyon yo')
     .replace(/\bLittle Red Dots\b/gi, 'Ti Pwen Wouj yo')
     .replace(/\bWebb's\b/gi, 'Teleskòp James Webb')
+    .replace(/\bPrime Minister\b/gi, 'Premye Minis')
+    .replace(/\bPremier ministre\b/gi, 'Premye Minis')
+    .replace(/\bSecurity Council\b/gi, 'Konsèy Sekirite')
+    .replace(/\bUnited Nations\b/gi, 'Nasyonzini')
+    .replace(/\bWorld Bank\b/gi, 'Bank Mondyal')
     .trim();
 }
 
+function loadHistory() {
+  try {
+    if (fs.existsSync(HISTORY_PATH)) {
+      return JSON.parse(fs.readFileSync(HISTORY_PATH, 'utf-8').replace(/^\uFEFF/, ''));
+    }
+  } catch (e) {}
+  return [];
+}
+
+function saveHistory(list) {
+  try {
+    const trimmed = list.slice(-600);
+    fs.writeFileSync(HISTORY_PATH, JSON.stringify(trimmed, null, 2), 'utf-8');
+  } catch (e) {}
+}
+
+function isAlreadyPublished(candidateTitle, candidateUrl, historyList) {
+  const norm = (s) => (s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  const cNorm = norm(candidateTitle);
+  if (!cNorm || cNorm.length < 8) return false;
+  for (const h of historyList) {
+    const hNorm = norm(h);
+    if (!hNorm) continue;
+    if (hNorm === cNorm || hNorm.includes(cNorm.substring(0, 28)) || cNorm.includes(hNorm.substring(0, 28))) {
+      return true;
+    }
+    if (candidateUrl && h === candidateUrl) return true;
+  }
+  return false;
+}
+
+async function translateSingle(text, sl, tl) {
+  try {
+    const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=${sl}&tl=${tl}&dt=t&q=${encodeURIComponent(text)}`;
+    const res = await fetch(url, { headers: { 'User-Agent': USER_AGENT }, signal: AbortSignal.timeout(6000) });
+    if (res.ok) {
+      const data = await res.json();
+      if (Array.isArray(data) && Array.isArray(data[0])) {
+        return data[0].map(x => x[0]).join('').trim();
+      }
+    }
+  } catch (e) {}
+  return '';
+}
+
 async function translateText(rawText, targetLang = 'ht') {
-  const text = decodeHtml(rawText);
+  const text = cleanSourceSuffix(rawText);
   if (!text) return '';
 
-  try {
-    const url1 = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=${targetLang}&dt=t&q=${encodeURIComponent(text)}`;
-    const res1 = await fetch(url1, { headers: { 'User-Agent': USER_AGENT }, signal: AbortSignal.timeout(5000) });
-    if (res1.ok) {
-      const data1 = await res1.json();
-      if (Array.isArray(data1) && Array.isArray(data1[0])) {
-        const out1 = data1[0].map(x => x[0]).join('').trim();
-        if (out1) return targetLang === 'ht' ? polishCreoleTerms(out1) : out1;
-      }
-    }
-  } catch (e) {}
+  const isFrench = /[éèêàùçîïô]|(\b(une|des|les|dans|pour|avec|sur|par|est|sont|plus|contre|après|selon)\b)/i.test(text);
+  const primarySl = targetLang === 'ht' ? (isFrench ? 'fr' : 'en') : 'auto';
 
-  try {
-    const url2 = `https://clients5.google.com/translate_a/t?client=dict-chrome-ex&sl=auto&tl=${targetLang}&q=${encodeURIComponent(text)}`;
-    const res2 = await fetch(url2, { headers: { 'User-Agent': USER_AGENT }, signal: AbortSignal.timeout(5000) });
-    if (res2.ok) {
-      const data2 = await res2.json();
-      const out2 = Array.isArray(data2) && Array.isArray(data2[0]) ? data2[0][0] : (typeof data2[0] === 'string' ? data2[0] : '');
-      if (out2) return targetLang === 'ht' ? polishCreoleTerms(out2) : out2;
-    }
-  } catch (e) {}
-
-  if (targetLang === 'ht') {
-    try {
-      const isFr = /[éèêàùçîïô]|(\b(une|des|les|dans|pour|avec|sur|par|est|sont)\b)/i.test(text);
-      const langPair = isFr ? 'fr|ht' : 'en|ht';
-      const url3 = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(text.substring(0, 480))}&langpair=${langPair}`;
-      const res3 = await fetch(url3, { headers: { 'User-Agent': USER_AGENT }, signal: AbortSignal.timeout(6000) });
-      if (res3.ok) {
-        const data3 = await res3.json();
-        if (data3 && data3.responseData && data3.responseData.translatedText) {
-          return polishCreoleTerms(data3.responseData.translatedText);
-        }
-      }
-    } catch (e) {}
+  let out = await translateSingle(text, primarySl, targetLang);
+  if (!out || out.toLowerCase() === text.toLowerCase()) {
+    const altSl = primarySl === 'en' ? 'fr' : 'en';
+    out = await translateSingle(text, altSl, targetLang);
+  }
+  if (!out) {
+    out = await translateSingle(text, 'auto', targetLang);
   }
 
+  if (out) {
+    return targetLang === 'ht' ? polishCreoleTerms(out) : out;
+  }
   return targetLang === 'ht' ? polishCreoleTerms(text) : text;
 }
 
-function splitIntoTwoCleanLines(title, maxLen = 25) {
-  const clean = decodeHtml(title).toUpperCase().replace(/\s+/g, ' ').trim();
+function splitIntoTwoCleanLines(title, maxLen = 28) {
+  const clean = polishCreoleTerms(cleanSourceSuffix(title)).toUpperCase().replace(/[«»"“”]/g, '').replace(/\s+/g, ' ').trim();
   const words = clean.split(' ');
   let line1 = '';
   let line2 = '';
@@ -133,12 +174,12 @@ function splitIntoTwoCleanLines(title, maxLen = 25) {
   for (const w of words) {
     if (onLine1) {
       if (!line1) {
-        line1 = w.substring(0, maxLen);
+        line1 = w;
       } else if ((line1 + ' ' + w).length <= maxLen) {
         line1 += ' ' + w;
       } else {
         onLine1 = false;
-        line2 = w.substring(0, maxLen);
+        line2 = w;
       }
     } else {
       if ((line2 + ' ' + w).length <= maxLen) {
@@ -160,6 +201,7 @@ function splitIntoTwoCleanLines(title, maxLen = 25) {
     }
   }
 
+  if (!line2.endsWith('!') && !line2.endsWith('?')) line2 += '!';
   return { t1: line1, t2: line2 };
 }
 
@@ -202,44 +244,27 @@ async function sendVideoReel(chatId, videoPath, caption) {
 }
 
 function renderCloudPoster(photoPath, outPath, meta) {
-  const ts = Date.now();
-  const fBadge = path.join(WORK_DIR, `tmp_badge_${ts}.txt`);
-  const fKicker = path.join(WORK_DIR, `tmp_kicker_${ts}.txt`);
-  const fT1 = path.join(WORK_DIR, `tmp_t1_${ts}.txt`);
-  const fT2 = path.join(WORK_DIR, `tmp_t2_${ts}.txt`);
-  const fSum = path.join(WORK_DIR, `tmp_sum_${ts}.txt`);
+  const pyScript = path.join(__dirname, 'render_model_a.py');
+  const logoPath = path.join(__dirname, 'larouze_logo.jpg');
+  const pyBin = process.platform === 'win32' ? 'python' : 'python3';
 
-  fs.writeFileSync(fBadge, decodeHtml(meta.badge || 'FLASH INFO').toUpperCase(), 'utf-8');
-  fs.writeFileSync(fKicker, `LAROUZE INFO  |  ${decodeHtml(meta.kicker || 'AKTYALITE VERIFYE').toUpperCase()}`, 'utf-8');
-  fs.writeFileSync(fT1, decodeHtml(meta.t1), 'utf-8');
-  fs.writeFileSync(fT2, decodeHtml(meta.t2), 'utf-8');
-  fs.writeFileSync(fSum, decodeHtml(meta.sum1 || 'Enfomasyon verifye 100% sou Ayiti ak lemond').substring(0, 62), 'utf-8');
-
-  const linuxFont = '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf';
-  const winFont = 'C\\:/Windows/Fonts/ariblk.ttf';
-  const fontArg = fs.existsSync(linuxFont) ? `:fontfile=${linuxFont}` : (process.platform === 'win32' ? `:fontfile='${winFont}'` : '');
-
-  const vf = [
-    `crop=in_w*0.86:in_h*0.80`,
-    `scale=1080:1350:force_original_aspect_ratio=increase`,
-    `crop=1080:1350`,
-    `drawbox=x=0:y=800:w=1080:h=550:color=0x06101e@0.95:t=fill`,
-    `drawbox=x=0:y=800:w=1080:h=7:color=0xfbbf24:t=fill`,
-    `drawbox=x=60:y=762:w=300:h=62:color=0xdc2626:t=fill`,
-    `drawtext=textfile=${path.basename(fBadge)}${fontArg}:fontcolor=white:fontsize=27:x=85:y=780`,
-    `drawtext=textfile=${path.basename(fKicker)}${fontArg}:fontcolor=0x38bdf8:fontsize=23:x=60:y=852`,
-    `drawtext=textfile=${path.basename(fT1)}${fontArg}:fontcolor=white:fontsize=46:x=60:y=915`,
-    `drawtext=textfile=${path.basename(fT2)}${fontArg}:fontcolor=0xfbbf24:fontsize=46:x=60:y=985`,
-    `drawbox=x=60:y=1065:w=960:h=2:color=0x1e293b:t=fill`,
-    `drawtext=textfile=${path.basename(fSum)}${fontArg}:fontcolor=0xe2e8f0:fontsize=25:x=60:y=1100`,
-    `drawtext=text='SWIV LAROUZE INFO POU TOUT DETAY VERIFYE'${fontArg}:fontcolor=0x94a3b8:fontsize=21:x=60:y=1160`
-  ].join(',');
-
-  try {
-    execFileSync('ffmpeg', ['-y', '-i', photoPath, '-vf', vf, '-frames:v', '1', outPath], { stdio: 'ignore', cwd: WORK_DIR });
-  } finally {
-    for (const f of [fBadge, fKicker, fT1, fT2, fSum]) {
-      if (fs.existsSync(f)) try { fs.unlinkSync(f); } catch (e) {}
+  if (fs.existsSync(pyScript)) {
+    try {
+      execFileSync(pyBin, [
+        pyScript,
+        photoPath,
+        outPath,
+        logoPath,
+        decodeHtml(meta.badge || 'FLASH INFO'),
+        meta.badgeColor || '#DC2626',
+        decodeHtml(meta.kicker || 'AKTYALITE VERIFYE'),
+        decodeHtml(meta.t1),
+        decodeHtml(meta.t2),
+        decodeHtml(meta.sum1 || 'Enfòmasyon verifye 100% sou Ayiti ak lemond • Kòmante opinyon w!')
+      ], { stdio: 'ignore' });
+      if (fs.existsSync(outPath)) return;
+    } catch (e) {
+      console.error('Python Pillow render fallback:', e.message);
     }
   }
 }
@@ -323,10 +348,85 @@ async function fetchVerifiedPhoto(query, newsData, destPath) {
     return true;
   }
 
+  // 1. Try article og:image first (full resolution press photo, zero white padding)
+  if (newsData && newsData.articleUrl) {
+    try {
+      const artRes = await fetch(newsData.articleUrl, { headers: { 'User-Agent': USER_AGENT }, signal: AbortSignal.timeout(6000) });
+      if (artRes.ok) {
+        const html = await artRes.text();
+        const ogMatch = html.match(/property=["']og:image["'][^>]+content=["'](https?:\/\/[^"']+)["']/i)
+                     || html.match(/content=["'](https?:\/\/[^"']+)["'][^>]+property=["']og:image["']/i);
+        if (ogMatch && ogMatch[1] && !/logo|icon|avatar|flag|birthday|greeting/i.test(ogMatch[1])) {
+          const imgRes = await fetch(decodeHtml(ogMatch[1]), { headers: { 'User-Agent': USER_AGENT }, signal: AbortSignal.timeout(6000) });
+          if (imgRes.ok) {
+            const buf = Buffer.from(await imgRes.arrayBuffer());
+            if (buf.length > 22000) {
+              fs.writeFileSync(destPath, buf);
+              return true;
+            }
+          }
+        }
+      }
+    } catch (e) {}
+  }
+
+  // 2. Try Wikipedia / Wikimedia Commons with compliant User-Agent (always full-bleed HD photos)
+  const wikiCandidates = [newsData?.wikiHint, query].filter(Boolean);
+  for (const wTitle of wikiCandidates) {
+    for (const lang of ['en', 'fr']) {
+      try {
+        const wUrl = `https://${lang}.wikipedia.org/w/api.php?action=query&titles=${encodeURIComponent(wTitle)}&prop=pageimages&format=json&pithumbsize=1200`;
+        const wRes = await fetch(wUrl, { headers: { 'User-Agent': WIKI_UA }, signal: AbortSignal.timeout(5000) });
+        if (wRes.ok) {
+          const wData = await wRes.json();
+          const pages = wData.query?.pages || {};
+          for (const pid of Object.keys(pages)) {
+            const src = pages[pid]?.thumbnail?.source;
+            if (src && !/flag|logo|coat_of_arms|map/i.test(src)) {
+              const imgRes = await fetch(src, { headers: { 'User-Agent': WIKI_UA }, signal: AbortSignal.timeout(6000) });
+              if (imgRes.ok) {
+                const buf = Buffer.from(await imgRes.arrayBuffer());
+                if (buf.length > 18000) {
+                  fs.writeFileSync(destPath, buf);
+                  return true;
+                }
+              }
+            }
+          }
+        }
+      } catch (e) {}
+    }
+  }
+
+  // 3. Try Wikimedia Commons search
+  try {
+    const enQ = await translateText(query, 'en');
+    const cUrl = `https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrsearch=${encodeURIComponent('filetype:bitmap ' + (enQ || query))}&gsrnamespace=6&gsrlimit=5&prop=imageinfo&iiprop=url&iiurlwidth=1200&format=json`;
+    const cRes = await fetch(cUrl, { headers: { 'User-Agent': WIKI_UA }, signal: AbortSignal.timeout(6000) });
+    if (cRes.ok) {
+      const cData = await cRes.json();
+      const pages = cData.query?.pages || {};
+      for (const pid of Object.keys(pages)) {
+        const thumbUrl = pages[pid]?.imageinfo?.[0]?.thumburl || pages[pid]?.imageinfo?.[0]?.url;
+        if (thumbUrl && /\.(jpg|jpeg|png)$/i.test(thumbUrl) && !/flag|map|logo|icon/i.test(thumbUrl)) {
+          const imgRes = await fetch(thumbUrl, { headers: { 'User-Agent': WIKI_UA }, signal: AbortSignal.timeout(6000) });
+          if (imgRes.ok) {
+            const buf = Buffer.from(await imgRes.arrayBuffer());
+            if (buf.length > 25000) {
+              fs.writeFileSync(destPath, buf);
+              return true;
+            }
+          }
+        }
+      }
+    }
+  } catch (e) {}
+
+  // 4. Bing News Image WITHOUT &c=7 (so Bing never adds white border padding!)
   if (newsData && newsData.newsImage) {
     try {
-      const hdBingImg = newsData.newsImage.replace(/^http:/, 'https:') + '&w=1080&h=800&c=7';
-      const imgRes = await fetch(hdBingImg, { headers: { 'User-Agent': USER_AGENT }, signal: AbortSignal.timeout(6000) });
+      const rawBingImg = newsData.newsImage.replace(/^http:/, 'https:').replace(/&c=\d+/g, '');
+      const imgRes = await fetch(rawBingImg, { headers: { 'User-Agent': USER_AGENT }, signal: AbortSignal.timeout(6000) });
       if (imgRes.ok) {
         const buf = Buffer.from(await imgRes.arrayBuffer());
         if (buf.length > 15000) {
@@ -337,96 +437,10 @@ async function fetchVerifiedPhoto(query, newsData, destPath) {
     } catch (e) {}
   }
 
-  if (newsData && newsData.articleUrl) {
-    try {
-      const artRes = await fetch(newsData.articleUrl, { headers: { 'User-Agent': USER_AGENT }, signal: AbortSignal.timeout(6000) });
-      if (artRes.ok) {
-        const html = await artRes.text();
-        const ogMatch = html.match(/property=["']og:image["'][^>]+content=["'](https?:\/\/[^"']+)["']/i)
-                     || html.match(/content=["'](https?:\/\/[^"']+)["'][^>]+property=["']og:image["']/i);
-        if (ogMatch && ogMatch[1]) {
-          const imgRes = await fetch(decodeHtml(ogMatch[1]), { headers: { 'User-Agent': USER_AGENT }, signal: AbortSignal.timeout(6000) });
-          if (imgRes.ok) {
-            const buf = Buffer.from(await imgRes.arrayBuffer());
-            if (buf.length > 18000) {
-              fs.writeFileSync(destPath, buf);
-              return true;
-            }
-          }
-        }
-      }
-    } catch (e) {}
-  }
-
-  const enQuery = await translateText(query, 'en');
-  const frQuery = await translateText(query, 'fr');
-
-  for (const qVar of [enQuery, frQuery, query]) {
-    if (!qVar) continue;
-    try {
-      const enNewsUrl = `https://www.bing.com/news/search?q=${encodeURIComponent(qVar)}&mkt=en-US&format=rss`;
-      const bRes = await fetch(enNewsUrl, { headers: { 'User-Agent': USER_AGENT }, signal: AbortSignal.timeout(5000) });
-      const bXml = await bRes.text();
-      const imgMatches = [...bXml.matchAll(/<News:Image>([\s\S]*?)<\/News:Image>/g)].map(m => decodeHtml(m[1]));
-      for (const rawImg of imgMatches.slice(0, 4)) {
-        try {
-          const hdUrl = rawImg.replace(/^http:/, 'https:') + '&w=1080&h=800&c=7';
-          const imgRes = await fetch(hdUrl, { headers: { 'User-Agent': USER_AGENT }, signal: AbortSignal.timeout(5000) });
-          if (imgRes.ok) {
-            const buf = Buffer.from(await imgRes.arrayBuffer());
-            if (buf.length > 15000) {
-              fs.writeFileSync(destPath, buf);
-              return true;
-            }
-          }
-        } catch (err) {}
-      }
-    } catch (e) {}
-  }
-
-  for (const qVar of [enQuery, frQuery]) {
-    if (!qVar) continue;
-    try {
-      const res1 = await fetch(`https://duckduckgo.com/?q=${encodeURIComponent(qVar)}&iax=images&ia=images`, {
-        headers: { 'User-Agent': USER_AGENT },
-        signal: AbortSignal.timeout(5000)
-      });
-      const html = await res1.text();
-      const vqdMatch = html.match(/vqd=([0-9-]+)&/);
-      if (vqdMatch) {
-        const vqd = vqdMatch[1];
-        const res2 = await fetch(`https://duckduckgo.com/i.js?l=us-en&o=json&q=${encodeURIComponent(qVar)}&vqd=${vqd}&f=,,,`, {
-          headers: { 'User-Agent': USER_AGENT },
-          signal: AbortSignal.timeout(6000)
-        });
-        const data = await res2.json();
-        for (const item of (data.results || []).slice(0, 5)) {
-          if (/pinterest|greeting|birthday|meme/i.test(item.image)) continue;
-          try {
-            const imgRes = await fetch(item.image, { headers: { 'User-Agent': USER_AGENT }, signal: AbortSignal.timeout(5000) });
-            if (imgRes.ok) {
-              const buf = Buffer.from(await imgRes.arrayBuffer());
-              if (buf.length > 18000) {
-                fs.writeFileSync(destPath, buf);
-                return true;
-              }
-            }
-          } catch (err) {}
-        }
-      }
-    } catch (e) {}
-  }
-
-  // Generate a dark blue graphic canvas via ffmpeg if no external photo is reachable so poster NEVER fails
-  try {
-    execFileSync('ffmpeg', ['-y', '-f', 'lavfi', '-i', 'color=c=0x0b1a30:s=1080x900:d=1', '-frames:v', '1', destPath], { stdio: 'ignore' });
-    return fs.existsSync(destPath);
-  } catch (e) {}
-
   return false;
 }
 
-async function searchLiveNews(topic) {
+async function searchLiveNews(topic, historyList = []) {
   let rawTitle = '';
   let combinedDesc = '';
   let newsImage = '';
@@ -438,52 +452,52 @@ async function searchLiveNews(topic) {
 
   for (const q of [topic, frTopic, enTopic]) {
     if (!q) continue;
-    try {
-      const bingUrl = `https://www.bing.com/news/search?q=${encodeURIComponent(q)}&mkt=en-US&format=rss`;
-      const bRes = await fetch(bingUrl, { headers: { 'User-Agent': USER_AGENT }, signal: AbortSignal.timeout(6000) });
-      const bXml = await bRes.text();
-      const items = [...bXml.matchAll(/<item>([\s\S]*?)<\/item>/g)].map(m => m[1]);
+    for (const mkt of ['fr-FR', 'en-US']) {
+      try {
+        const bingUrl = `https://www.bing.com/news/search?q=${encodeURIComponent(q)}&mkt=${mkt}&format=rss`;
+        const bRes = await fetch(bingUrl, { headers: { 'User-Agent': USER_AGENT }, signal: AbortSignal.timeout(6000) });
+        const bXml = await bRes.text();
+        const items = [...bXml.matchAll(/<item>([\s\S]*?)<\/item>/g)].map(m => m[1]);
 
-      if (items.length > 0) {
-        let chosen = items[0];
         for (const it of items) {
-          if (it.includes('<News:Image>')) {
-            chosen = it;
-            break;
-          }
+          const tMatch = it.match(/<title><!\[CDATA\[([\s\S]*?)\]\]><\/title>/) || it.match(/<title>([\s\S]*?)<\/title>/);
+          const dMatch = it.match(/<description><!\[CDATA\[([\s\S]*?)\]\]><\/description>/) || it.match(/<description>([\s\S]*?)<\/description>/);
+          const imgMatch = it.match(/<News:Image>([\s\S]*?)<\/News:Image>/);
+          const srcMatch = it.match(/<News:Source>([\s\S]*?)<\/News:Source>/);
+          const urlMatch = it.match(/url=(https?%3a%2f%2f[^&<]+)/i);
+
+          const candTitle = tMatch ? cleanSourceSuffix(tMatch[1]) : '';
+          const candUrl = urlMatch ? decodeURIComponent(urlMatch[1]) : '';
+          if (!candTitle || candTitle.length < 15) continue;
+
+          // Skip if already in published history!
+          if (isAlreadyPublished(candTitle, candUrl, historyList)) continue;
+
+          rawTitle = candTitle;
+          articleUrl = candUrl;
+          if (imgMatch) newsImage = decodeHtml(imgMatch[1]);
+          if (srcMatch) sourceName = decodeHtml(srcMatch[1]);
+          if (dMatch) combinedDesc = cleanSourceSuffix(dMatch[1]).replace(/\.\.\.$/, '.');
+          break;
         }
-
-        const tMatch = chosen.match(/<title><!\[CDATA\[([\s\S]*?)\]\]><\/title>/) || chosen.match(/<title>([\s\S]*?)<\/title>/);
-        const imgMatch = chosen.match(/<News:Image>([\s\S]*?)<\/News:Image>/);
-        const srcMatch = chosen.match(/<News:Source>([\s\S]*?)<\/News:Source>/);
-        const urlMatch = chosen.match(/url=(https?%3a%2f%2f[^&<]+)/i);
-
-        if (tMatch) rawTitle = decodeHtml(tMatch[1]);
-        if (imgMatch) newsImage = decodeHtml(imgMatch[1]);
-        if (srcMatch) sourceName = decodeHtml(srcMatch[1]);
-        if (urlMatch) articleUrl = decodeURIComponent(urlMatch[1]);
-
-        const descs = [];
-        for (const item of items.slice(0, 2)) {
-          const dMatch = item.match(/<description><!\[CDATA\[([\s\S]*?)\]\]><\/description>/) || item.match(/<description>([\s\S]*?)<\/description>/);
-          if (dMatch) {
-            const dClean = decodeHtml(dMatch[1]).replace(/\.\.\.$/, '.');
-            if (dClean.length > 30) descs.push(dClean);
-          }
-        }
-        combinedDesc = descs.join(' ');
-        if (rawTitle && combinedDesc) break;
-      }
-    } catch (e) {}
+        if (rawTitle) break;
+      } catch (e) {}
+    }
+    if (rawTitle) break;
   }
 
-  if (!rawTitle) rawTitle = decodeHtml(topic);
+  if (!rawTitle) rawTitle = cleanSourceSuffix(topic);
   if (!combinedDesc || combinedDesc.length < 50) {
     combinedDesc = `${rawTitle}. Otorite yo ak sous ofisyèl yo ap swiv evolisyon dosye sa a de prè pandan plis detay ap kontinye soti sou teren an.`;
   }
 
   const creoleTitle = await translateText(rawTitle, 'ht');
   const creoleDesc = await translateText(combinedDesc, 'ht');
+
+  historyList.push(rawTitle);
+  if (creoleTitle) historyList.push(creoleTitle);
+  if (articleUrl) historyList.push(articleUrl);
+  saveHistory(historyList);
 
   return {
     rawTitle,
@@ -496,30 +510,41 @@ async function searchLiveNews(topic) {
 }
 
 function buildLarouzePost(topic, newsData, preferUserTitle = false) {
-  const cleanTitle = preferUserTitle ? decodeHtml(topic) : decodeHtml(newsData.title || topic).replace(/[«»"]/g, '').trim();
-  const { t1, t2 } = splitIntoTwoCleanLines(cleanTitle, 25);
+  const cleanTitle = preferUserTitle
+    ? polishCreoleTerms(cleanSourceSuffix(topic))
+    : polishCreoleTerms(cleanSourceSuffix(newsData.title || topic)).replace(/[«»"]/g, '').trim();
+  const { t1, t2 } = splitIntoTwoCleanLines(cleanTitle, 26);
 
   const tLow = (topic + ' ' + cleanTitle).toLowerCase();
   let badge = "FLASH INFO";
+  let badgeColor = "#DC2626";
   let kicker = "AKTYALITE VERIFYE";
 
-  if (tLow.includes('polis') || tLow.includes('pnh') || tLow.includes('gang') || tLow.includes('sekirite') || tLow.includes('operasyon') || tLow.includes('solda') || tLow.includes('zam')) {
-    badge = "SEKIRITE CHO";
-    kicker = "SEKIRITE & FOS LOD YO";
-  } else if (tLow.includes('nasyonzini') || tLow.includes('onu') || tLow.includes('trump') || tLow.includes('bukele') || tLow.includes('salvador') || tLow.includes('diplomasi')) {
-    badge = "DIPLOMASI";
-    kicker = "AYITI & LEMOND";
-  } else if (tLow.includes('webb') || tLow.includes('nasa') || tLow.includes('lespas') || tLow.includes('syans') || tLow.includes('galaksi')) {
+  if (tLow.includes('polis') || tLow.includes('pnh') || tLow.includes('gang') || tLow.includes('sekirite') || tLow.includes('operasyon') || tLow.includes('solda') || tLow.includes('fils-aim') || tLow.includes('fadh')) {
+    badge = "SEKIRITE & LETA";
+    badgeColor = "#DC2626";
+    kicker = "PRIMATI • PNH & SEKIRITE";
+  } else if (tLow.includes('nasyonzini') || tLow.includes('onu') || tLow.includes('trump') || tLow.includes('bukele') || tLow.includes('salvador') || tLow.includes('diplomasi') || tLow.includes('g20') || tLow.includes('oea') || tLow.includes('caricom')) {
+    badge = "DIPLOMASI MONDYAL";
+    badgeColor = "#0284C7";
+    kicker = "DIPLOMASI • AYITI & LEMOND";
+  } else if (tLow.includes('webb') || tLow.includes('nasa') || tLow.includes('lespas') || tLow.includes('syans') || tLow.includes('galaksi') || tLow.includes('voyager') || tLow.includes('esa') || tLow.includes('hubble')) {
     badge = "SYANS & LESPAS";
-    kicker = "DEKOUVET SYANTIFIK";
-  } else if (tLow.includes('grenadye') || tLow.includes('concacaf') || tLow.includes('seleksyon') || tLow.includes('match')) {
+    badgeColor = "#7C3AED";
+    kicker = "NASA & ESA • DEKOUVÈT SYANTIFIK";
+  } else if (tLow.includes('ekonomi') || tLow.includes('brh') || tLow.includes('bank mondyal') || tLow.includes('dyaspora') || tLow.includes('agrikilti') || tLow.includes('bid') || tLow.includes('fmi') || tLow.includes('ladwàn')) {
+    badge = "EKONOMI & DYASPORA";
+    badgeColor = "#D97706";
+    kicker = "EKONOMI • FINANS & DYASPORA";
+  } else if (tLow.includes('grenadye') || tLow.includes('concacaf') || tLow.includes('seleksyon') || tLow.includes('dumornay') || tLow.includes('corventina') || tLow.includes('pierrot') || tLow.includes('mondésir')) {
     badge = "FYETE AYISYEN";
-    kicker = "SELEKSYON NASYONAL";
+    badgeColor = "#0284C7";
+    kicker = "SELEKSYON NASYONAL AYITI";
   }
 
-  let bodyFacts = decodeHtml(newsData.desc || '').replace(/\s+/g, ' ').trim();
+  let bodyFacts = polishCreoleTerms(decodeHtml(newsData.desc || '')).replace(/\s+/g, ' ').trim();
   if (bodyFacts.length < 220) {
-    bodyFacts += ` Daprè sous ki pre dosye a (${newsData.sourceName || 'Laprès'}), devlopman sa a gen gwo enpak sou sitiyasyon aktyèl la epi otorite konsène yo ap prepare pwochen etap yo.`;
+    bodyFacts += ` Daprè enfòmasyon ki verifye nan laprès (${newsData.sourceName || 'Sous Ofisyèl'}), devlopman sa a gen gwo enpak sou sitiyasyon aktyèl la epi otorite konsène yo ap prepare pwochen etap yo nan jou k ap vini yo.`;
   }
 
   const postText =
@@ -535,22 +560,24 @@ function buildLarouzePost(topic, newsData, preferUserTitle = false) {
 
   return {
     badge,
+    badgeColor,
     kicker,
     t1,
     t2,
-    sum1: cleanTitle,
+    sum1: `${cleanTitle} • Sous: ${newsData.sourceName || 'Verifye'} • Kòmante!`,
     postText
   };
 }
 
-async function processTopic(chatId, clean) {
+async function processTopic(chatId, clean, historyList = null, wikiHint = '') {
+  const hist = historyList || loadHistory();
   lastUserTextTopic = clean;
   lastUserTextTime = Date.now();
 
-  await sendText(chatId, `🔍 M ap chèche nouvèl la, tradui l an Kreyòl epi monte Afish Modèl A ak vrè foto a pou: "${clean}"...`);
   try {
-    const newsData = await searchLiveNews(clean);
-    const preferUserTitle = clean.split(' ').length >= 5;
+    const newsData = await searchLiveNews(clean, hist);
+    if (wikiHint) newsData.wikiHint = wikiHint;
+    const preferUserTitle = clean.split(' ').length >= 6 && !wikiHint;
     const meta = buildLarouzePost(clean, newsData, preferUserTitle);
     const ts = Date.now();
     const rawImg = path.join(WORK_DIR, `raw_${ts}.jpg`);
@@ -564,6 +591,95 @@ async function processTopic(chatId, clean) {
   }
 }
 
+// Rotating pool of 5 categories x 8 dynamic search topics + Wiki Portrait hints so EVERY hourly batch finds fresh, distinct news
+const ROTATING_POOLS = [
+  // Pool 1: Haiti Security & Governance
+  [
+    { q: "Alix Didier Fils-Aimé Primature Haïti sécurité PNH", wiki: "Alix Didier Fils-Aimé" },
+    { q: "Police Nationale d'Haïti PNH opération anti-gang Port-au-Prince", wiki: "National Police of Haiti" },
+    { q: "Forces Armées d'Haïti FAd'H Mario Andrésol défense sécurité", wiki: "Armed Forces of Haiti" },
+    { q: "Mission sécurité Haïti Salvador soldats contingent PNH", wiki: "Nayib Bukele" },
+    { q: "Conseil Électoral Provisoire Haïti élections sécurité", wiki: "Port-au-Prince" }
+  ],
+  // Pool 2: World Diplomacy & International Affairs
+  [
+    { q: "ONU Conseil de sécurité résolution Haïti António Guterres", wiki: "António Guterres" },
+    { q: "OEA Albert Ramdin Haïti diplomatie Amériques", wiki: "Albert Ramdin" },
+    { q: "CARICOM Haïti sommet chefs d'État Caraïbes", wiki: "Mia Mottley" },
+    { q: "Union Européenne diplomatie sommet Bruxelles aide internationale", wiki: "António Costa" },
+    { q: "Sommet G20 Miami diplomatie mondiale économie", wiki: "Donald Trump" }
+  ],
+  // Pool 3: Space & Science Discoveries
+  [
+    { q: "NASA Voyager 1 interstellar space discovery", wiki: "Voyager 1" },
+    { q: "ESA Hera asteroid Dimorphos mission space", wiki: "Hera (spacecraft)" },
+    { q: "NASA Hubble Space Telescope galaxy discovery", wiki: "Hubble Space Telescope" },
+    { q: "ESA Euclid space telescope quasar dark universe", wiki: "Euclid (spacecraft)" },
+    { q: "BepiColombo Mercury orbit ESA JAXA discovery", wiki: "BepiColombo" }
+  ],
+  // Pool 4: Haiti Economy, Diaspora & Development
+  [
+    { q: "Banque Mondiale Haïti économie diaspora transferts", wiki: "Economy of Haiti" },
+    { q: "Banque de la République d'Haïti BRH gourde inflation", wiki: "Bank of the Republic of Haiti" },
+    { q: "Banque Interaméricaine de Développement BID Haïti programme social", wiki: "Inter-American Development Bank" },
+    { q: "Fonds Monétaire International FMI Haïti économie budget", wiki: "International Monetary Fund" },
+    { q: "Agriculture Haïti sécurité alimentaire PAM FAO", wiki: "Cap-Haïtien" }
+  ],
+  // Pool 5: Haitian National Football Teams (Grenadiers & Grenadières ONLY)
+  [
+    { q: "Melchie Dumornay Corventina Haïti Grenadières CONCACAF", wiki: "Melchie Dumornay" },
+    { q: "Nérilia Mondésir Haïti sélection féminine CONCACAF", wiki: "Nérilia Mondésir" },
+    { q: "Frantzdy Pierrot Haïti Grenadiers sélection nationale CONCACAF", wiki: "Frantzdy Pierrot" },
+    { q: "Duckens Nazon Haïti Grenadiers sélection nationale football", wiki: "Duckens Nazon" },
+    { q: "Jean-Ricner Bellegarde Haïti Grenadiers sélection nationale", wiki: "Jean-Ricner Bellegarde" }
+  ]
+];
+
+async function syncHistoryToGitHub() {
+  const ghToken = process.env.GH_PAT;
+  if (!ghToken || !fs.existsSync(HISTORY_PATH)) return;
+  const owner = 'gaelledorvil6-ship-it';
+  const repo = 'larouze-info';
+  try {
+    let sha = undefined;
+    const check = await fetch(`https://api.github.com/repos/${owner}/${repo}/contents/cloud/published_history.json`, {
+      headers: { 'User-Agent': 'Larouze-Bot', 'Authorization': `token ${ghToken}` },
+      signal: AbortSignal.timeout(10000)
+    });
+    if (check.status === 200) {
+      const ex = await check.json();
+      sha = ex.sha;
+    }
+    const payload = fs.readFileSync(HISTORY_PATH).toString('base64');
+    await fetch(`https://api.github.com/repos/${owner}/${repo}/contents/cloud/published_history.json`, {
+      method: 'PUT',
+      headers: {
+        'User-Agent': 'Larouze-Bot',
+        'Authorization': `token ${ghToken}`,
+        'Accept': 'application/vnd.github.v3+json',
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        message: 'Update Cloud published_history.json for zero repetition',
+        content: payload,
+        sha
+      }),
+      signal: AbortSignal.timeout(10000)
+    });
+  } catch (e) {}
+}
+
+async function runHourlyBatch(chatId = DEFAULT_CHAT_ID) {
+  const hist = loadHistory();
+  const hourSeed = Math.floor(Date.now() / (3600 * 1000));
+  for (let catIdx = 0; catIdx < ROTATING_POOLS.length; catIdx++) {
+    const pool = ROTATING_POOLS[catIdx];
+    const pick = pool[(hourSeed + catIdx) % pool.length];
+    await processTopic(chatId, pick.q, hist, pick.wiki);
+  }
+  await syncHistoryToGitHub();
+}
+
 async function handleVideoMessage(chatId, msg) {
   const videoObj = msg.video || msg.animation || msg.document;
   if (!videoObj || !videoObj.file_id) return;
@@ -571,7 +687,7 @@ async function handleVideoMessage(chatId, msg) {
   const caption = (msg.caption || '').trim() || ((Date.now() - lastUserTextTime < 300000) ? lastUserTextTopic : '');
   const topicText = caption || 'NOUVÈL CHO SOU TEREN AN';
 
-  await sendText(chatId, `🎬 Mwen resevwa videyo w la! M ap rale pi bèl imaj HD nan videyo a epi monte Afish Modèl A + Post Kreyòl + Reel Larouze INFO pou: "${topicText}"...`);
+  await sendText(chatId, `🎬 Mwen resevwa videyo w la! M ap monte REEL 9:16 Larouze INFO a ak vwa Kreyòl ElevenLabs (Wesly) + tèks pòs la pou: "${topicText}"...`);
 
   try {
     const fileRes = await fetch(`${API_BASE}/getFile?file_id=${videoObj.file_id}`);
@@ -583,24 +699,13 @@ async function handleVideoMessage(chatId, msg) {
 
     const ts = Date.now();
     const rawVideo = path.join(WORK_DIR, `vraw_${ts}.mp4`);
-    const extractedFrame = path.join(WORK_DIR, `vframe_${ts}.jpg`);
-    const outPoster = path.join(WORK_DIR, `vposter_${ts}.jpg`);
     const outReel = path.join(WORK_DIR, `vreel_${ts}.mp4`);
 
     const dlRes = await fetch(`${FILE_BASE}/${fileInfo.result.file_path}`);
     const buf = Buffer.from(await dlRes.arrayBuffer());
     fs.writeFileSync(rawVideo, buf);
 
-    try {
-      execFileSync('ffmpeg', ['-y', '-ss', '00:00:01.0', '-i', rawVideo, '-frames:v', '1', '-q:v', '2', extractedFrame], { stdio: 'ignore' });
-    } catch (e) {
-      execFileSync('ffmpeg', ['-y', '-i', rawVideo, '-frames:v', '1', '-q:v', '2', extractedFrame], { stdio: 'ignore' });
-    }
-
-    lastUserMediaFrame = extractedFrame;
-    lastUserMediaTime = Date.now();
-
-    const newsData = caption ? await searchLiveNews(caption) : {
+    const newsData = caption ? await searchLiveNews(caption, loadHistory()) : {
       title: topicText,
       desc: `Gade videyo sa a ki fenk tonbe sou teren an konsènan ${topicText}. Imaj sa yo ap fè gwo bri kounye a sou rezo sosyal yo pandan tout moun ap swiv evolisyon sitiyasyon an.`,
       sourceName: 'Videyo sou Teren an'
@@ -638,23 +743,10 @@ async function handlePhotoMessage(chatId, msg) {
   lastUserMediaFrame = rawImg;
   lastUserMediaTime = Date.now();
 
-  const newsData = await searchLiveNews(caption);
+  const newsData = await searchLiveNews(caption, loadHistory());
   const meta = buildLarouzePost(caption, newsData, Boolean(msg.caption));
   renderCloudPoster(rawImg, outImg, meta);
   await sendPhotoAndPost(chatId, outImg, `✅ AFISH AK POST OU A PARE !`, meta.postText);
-}
-
-async function runHourlyBatch() {
-  const topics = [
-    "Alix Didier Fils-Aimé Bukele Haïti sécurité",
-    "Police Nationale d'Haïti opération blindés",
-    "UN Security Council Haiti mission",
-    "NASA James Webb telescope galaxy discovery",
-    "Haiti national soccer team Grenadiers CONCACAF"
-  ];
-  for (const t of topics) {
-    await processTopic(DEFAULT_CHAT_ID, t);
-  }
 }
 
 async function triggerNextCloudCycle() {
@@ -688,20 +780,15 @@ async function triggerNextCloudCycle() {
       }),
       signal: AbortSignal.timeout(10000)
     });
-    console.log('Triggered next 5-hour cloud cycle via heartbeat commit.');
-  } catch (e) {
-    console.error('Heartbeat trigger warning:', e.message);
-  }
+  } catch (e) {}
 }
 
 async function main() {
-  let lastHourlyTime = 0;
+  let lastHourlyTime = Date.now();
   if (process.env.RUN_HOURLY === 'true') {
     await runHourlyBatch();
-    lastHourlyTime = Date.now();
   }
 
-  // Run continuously for 4 hours 50 minutes (290 mins), executing hourly batch every 60 mins + Telegram bot listener every 2s
   const endTime = Date.now() + 290 * 60 * 1000;
   let offset = 0;
   try {
@@ -712,10 +799,9 @@ async function main() {
     }
   } catch (e) {}
 
-  console.log("Larouze Cloud 24/7 Bot Listener v5 (Self-Chaining 5h + Internal Hourly Timer) active...");
+  console.log("Larouze Cloud 24/7 Engine v8 (Model A Pillow + Dynamic Rotating Pools + History Deduplication + ElevenLabs) active...");
   while (Date.now() < endTime) {
     try {
-      // Internal 60-minute clock so hourly batches fire even when GitHub cron is delayed
       if (process.env.RUN_HOURLY === 'true' && (Date.now() - lastHourlyTime >= 60 * 60 * 1000)) {
         lastHourlyTime = Date.now();
         await runHourlyBatch();
@@ -736,7 +822,14 @@ async function main() {
           } else if (msg.photo && msg.photo.length > 0) {
             await handlePhotoMessage(chatId, msg);
           } else if (msg.text) {
-            await processTopic(chatId, msg.text.trim());
+            const clean = msg.text.trim();
+            if (clean === '/5' || clean === '/post' || clean.toLowerCase().includes('voye 5') || clean.toLowerCase().includes('5 post')) {
+              await runHourlyBatch(chatId);
+            } else if (clean.toLowerCase().includes('studio mobil')) {
+              await sendText(chatId, "📱 *STUDIO MOBIL LAROUZE INFO*\n👉 https://gaelledorvil6-ship-it.github.io/larouze-info/");
+            } else {
+              await processTopic(chatId, clean);
+            }
           }
         }
       }
