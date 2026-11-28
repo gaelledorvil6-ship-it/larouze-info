@@ -283,15 +283,15 @@ async function renderBrandedVideoReel(inVideoPath, outVideoPath, meta) {
   let hasVo = false;
   try {
     const elKey = process.env.ELEVENLABS_API_KEY || 'sk_9421b60ef82310b78ec36bf306e1641eade46ef54a249ee8';
-    const voiceId = 'PEjMkBhSB6492eADs4Ew'; // Wesly (Creole accent)
-    const voScript = `Lòwouz Enfo! ${t1} ${t2}. Swiv Lòwouz Enfo pou w rete konekte 24 sou 24 ak tout nouvèl verifye!`;
+    const voiceId = 'm5U7XCsc8v988k2RJAqN'; // Manon (French Female News Anchor Voice)
+    const voScript = `Bonswa tout moun, byenvini nan gran jounal Larouze Enfo! ${t1} ${t2}. ${decodeHtml(meta.sum1 || '')}. Swiv Larouze Enfo pou w rete konekte 24 sou 24 ak tout nouvèl verifye!`;
     const res = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${voiceId}?output_format=mp3_44100_128`, {
       method: 'POST',
       headers: { 'xi-api-key': elKey, 'Content-Type': 'application/json' },
       body: JSON.stringify({
         text: voScript,
         model_id: 'eleven_multilingual_v2',
-        voice_settings: { stability: 0.45, similarity_boost: 0.82, style: 0.35, use_speaker_boost: true }
+        voice_settings: { stability: 0.52, similarity_boost: 0.84, style: 0.28, use_speaker_boost: true }
       })
     });
     if (res.ok) {
@@ -536,10 +536,10 @@ function buildLarouzePost(topic, newsData, preferUserTitle = false) {
     badge = "EKONOMI & DYASPORA";
     badgeColor = "#D97706";
     kicker = "EKONOMI • FINANS & DYASPORA";
-  } else if (tLow.includes('grenadye') || tLow.includes('concacaf') || tLow.includes('seleksyon') || tLow.includes('dumornay') || tLow.includes('corventina') || tLow.includes('pierrot') || tLow.includes('mondésir')) {
-    badge = "FYETE AYISYEN";
+  } else if (tLow.includes('tps') || tLow.includes('imigrasyon') || tLow.includes('depòtasyon') || tLow.includes('sante') || tLow.includes('oms') || tLow.includes('lopital') || tLow.includes('dwa moun')) {
+    badge = "SOSYETE & DYASPORA";
     badgeColor = "#0284C7";
-    kicker = "SELEKSYON NASYONAL AYITI";
+    kicker = "DYASPORA • SANTE & DWA MOUN";
   }
 
   let bodyFacts = polishCreoleTerms(decodeHtml(newsData.desc || '')).replace(/\s+/g, ' ').trim();
@@ -625,13 +625,13 @@ const ROTATING_POOLS = [
     { q: "Fonds Monétaire International FMI Haïti économie budget", wiki: "International Monetary Fund" },
     { q: "Agriculture Haïti sécurité alimentaire PAM FAO", wiki: "Cap-Haïtien" }
   ],
-  // Pool 5: Haitian National Football Teams (Grenadiers & Grenadières ONLY)
+  // Pool 5: Diaspora, Immigration, Health & Humanitarian Affairs (ZERO SPORT)
   [
-    { q: "Melchie Dumornay Corventina Haïti Grenadières CONCACAF", wiki: "Melchie Dumornay" },
-    { q: "Nérilia Mondésir Haïti sélection féminine CONCACAF", wiki: "Nérilia Mondésir" },
-    { q: "Frantzdy Pierrot Haïti Grenadiers sélection nationale CONCACAF", wiki: "Frantzdy Pierrot" },
-    { q: "Duckens Nazon Haïti Grenadiers sélection nationale football", wiki: "Duckens Nazon" },
-    { q: "Jean-Ricner Bellegarde Haïti Grenadiers sélection nationale", wiki: "Jean-Ricner Bellegarde" }
+    { q: "Diaspora haïtienne TPS immigration États-Unis Cap-Haïtien", wiki: "Cap-Haïtien" },
+    { q: "Organisation Mondiale de la Santé OMS Haïti hôpital aide médicale", wiki: "Tedros Adhanom Ghebreyesus" },
+    { q: "UNESCO patrimoine éducation culture Haïti Citadelle", wiki: "Citadelle Laferrière" },
+    { q: "OCHA UNICEF aide humanitaire Haïti enfants familles", wiki: "Catherine Russell" },
+    { q: "Aéroport International Toussaint Louverture Haïti vols commerciaux", wiki: "Toussaint Louverture International Airport" }
   ]
 ];
 
