@@ -1,286 +1,317 @@
 <!DOCTYPE html>
 <html lang="ht">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>LAROUZE INFO - Sant Jesyon Pòs & Afish</title>
-  <style>
-    :root {
-      --bg: #090d16;
-      --card-bg: #131b2e;
-      --accent: #2563eb;
-      --accent-gold: #f59e0b;
-      --text: #f8fafc;
-      --text-dim: #94a3b8;
-      --success: #10b981;
-    }
-    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
-    body { background: var(--bg); color: var(--text); padding-bottom: 60px; }
-    header {
-      background: linear-gradient(135deg, #1e293b, #0f172a);
-      padding: 24px 20px;
-      text-align: center;
-      border-bottom: 2px solid #334155;
-    }
-    .brand-title { font-size: 26px; font-weight: 900; letter-spacing: 1px; color: #fff; }
-    .brand-title span { color: var(--accent-gold); }
-    .brand-sub { font-size: 14px; color: var(--text-dim); margin-top: 6px; }
-    .status-bar {
-      margin-top: 14px;
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-      background: rgba(16, 185, 129, 0.15);
-      border: 1px solid rgba(16, 185, 129, 0.4);
-      padding: 6px 14px;
-      border-radius: 20px;
-      font-size: 13px;
-      color: #34d399;
-    }
-    .pulse-dot { width: 8px; height: 8px; background: #34d399; border-radius: 50%; box-shadow: 0 0 8px #34d399; }
-    .container { max-width: 1200px; margin: 0 auto; padding: 20px; }
-    .section-title { font-size: 20px; font-weight: 800; margin: 24px 0 16px; color: #e2e8f0; display: flex; align-items: center; gap: 8px; }
-    .grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
-      gap: 24px;
-    }
-    .card {
-      background: var(--card-bg);
-      border-radius: 16px;
-      overflow: hidden;
-      border: 1px solid #1e293b;
-      position: relative;
-      display: flex;
-      flex-direction: column;
-      box-shadow: 0 10px 25px rgba(0,0,0,0.4);
-      transition: transform 0.2s;
-    }
-    .card:hover { transform: translateY(-4px); }
-    .card-badge {
-      position: absolute;
-      top: 14px;
-      left: 14px;
-      background: rgba(0,0,0,0.75);
-      backdrop-filter: blur(8px);
-      border: 1px solid rgba(255,255,255,0.2);
-      color: var(--accent-gold);
-      font-size: 11px;
-      font-weight: 800;
-      padding: 5px 10px;
-      border-radius: 8px;
-      text-transform: uppercase;
-      z-index: 2;
-    }
-    .card-img-box {
-      width: 100%;
-      aspect-ratio: 4/5;
-      background: #020617;
-      overflow: hidden;
-    }
-    .card-img-box img {
-      width: 100%;
-      height: 100%;
-      object-fit: cover;
-      display: block;
-    }
-    .card-body { padding: 18px; flex: 1; display: flex; flex-direction: column; }
-    .card-title { font-size: 16px; font-weight: 800; line-height: 1.4; color: #fff; margin-bottom: 8px; }
-    .card-desc { font-size: 13px; color: var(--text-dim); line-height: 1.5; margin-bottom: 16px; flex: 1; }
-    .card-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-    .btn {
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      padding: 10px 12px;
-      font-size: 13px;
-      font-weight: 700;
-      border-radius: 10px;
-      cursor: pointer;
-      border: none;
-      text-decoration: none;
-      transition: filter 0.2s;
-    }
-    .btn-copy { background: var(--accent); color: white; }
-    .btn-copy.copied { background: var(--success); }
-    .btn-dl { background: #334155; color: white; }
-    .btn:hover { filter: brightness(1.15); }
-    .hidden-text { display: none; }
-    .toast {
-      position: fixed;
-      bottom: 24px;
-      left: 50%;
-      transform: translateX(-50%);
-      background: #10b981;
-      color: white;
-      font-weight: 700;
-      font-size: 14px;
-      padding: 12px 24px;
-      border-radius: 30px;
-      box-shadow: 0 10px 30px rgba(0,0,0,0.5);
-      display: none;
-      z-index: 999;
-    }
-  </style>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>LAROUZE INFO — Studio Mobil 1080×1350 HD</title>
+<style>
+  :root {
+    --bg: #060a14;
+    --card: #0f172a;
+    --red: #dc2626;
+    --sky: #38bdf8;
+    --gold: #fbbf24;
+    --text: #ffffff;
+  }
+  * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+  body { margin: 0; padding: 12px; background: var(--bg); color: var(--text); max-width: 640px; margin-inline: auto; }
+  .header { display: flex; align-items: center; justify-content: space-between; padding: 12px 14px; background: var(--card); border: 1.5px solid var(--sky); border-radius: 14px; margin-bottom: 12px; }
+  .header h1 { margin: 0; font-size: 17px; color: var(--gold); letter-spacing: 0.5px; }
+  .panel { background: var(--card); border: 1px solid rgba(56,189,248,0.3); border-radius: 14px; padding: 14px; margin-bottom: 12px; }
+  label { display: block; font-size: 11px; font-weight: 800; color: var(--sky); margin-bottom: 4px; text-transform: uppercase; letter-spacing: 0.4px; }
+  input[type="text"], textarea, select {
+    width: 100%; padding: 10px 12px; border-radius: 9px; border: 1px solid rgba(255,255,255,0.18);
+    background: #060d1f; color: #fff; font-size: 14px; margin-bottom: 10px;
+  }
+  .row { display: flex; gap: 8px; }
+  .row > div { flex: 1; }
+  .btn {
+    display: block; width: 100%; padding: 13px; border: none; border-radius: 11px;
+    font-size: 15px; font-weight: 800; cursor: pointer; text-align: center; margin-bottom: 8px;
+  }
+  .btn-gold { background: var(--gold); color: #060a14; }
+  .btn-red { background: var(--red); color: #ffffff; }
+  .btn-sky { background: var(--sky); color: #060a14; }
+  .btn-outline { background: transparent; border: 1.5px solid var(--sky); color: var(--sky); }
+  canvas { width: 100%; height: auto; border-radius: 12px; border: 2px solid var(--sky); display: block; margin-bottom: 12px; background: #060a14; }
+  .sliders { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 8px; }
+  input[type="range"] { width: 100%; accent-color: var(--gold); }
+</style>
 </head>
 <body>
-  <header>
-    <div class="brand-title">LAROUZE <span>INFO</span></div>
-    <div class="brand-sub">Sistèm Piblikasyon & Sant Distribisyon Pòs Facebook</div>
-    <div class="status-bar">
-      <span class="pulse-dot"></span>
-      <span>LÒ 8 AN LİY - 5 NOUVO PÒS TOU NÈF</span>
+
+<div class="header">
+  <h1>📰 LAROUZE INFO — STUDIO MOBIL</h1>
+  <span style="font-size:12px;color:#38bdf8;font-weight:800;">1080×1350 HD</span>
+</div>
+
+<canvas id="posterCanvas" width="1080" height="1350"></canvas>
+
+<div class="panel">
+  <button class="btn btn-gold" onclick="downloadPoster()">📥 TELECHAJE AFISH HD (JPG)</button>
+  <button class="btn btn-sky" onclick="copyFacebookPost()">📋 KOPYE TÈKS PÒS FACEBOOK LA</button>
+
+  <label>📸 1. Chwazi foto nouvèl la nan telefòn ou</label>
+  <input type="file" id="photoInput" accept="image/*" style="width:100%;margin-bottom:10px;color:#fff;">
+
+  <div class="sliders">
+    <div>
+      <label>Pozisyon Anlè/Anba (Y)</label>
+      <input type="range" id="posY" min="-320" max="320" value="0" oninput="renderPoster()">
     </div>
-  </header>
-
-  <div class="container">
-    <div class="section-title">🔥 Dènye Pòs Pare Pou Pibliye (Lò 8)</div>
-    <div class="grid">
-      
-    <div class="card">
-      <div class="card-badge">POST 1</div>
-      <div class="card-img-box">
-        <img src="posts/post_1/afish.jpg" alt="Afish 1" loading="lazy" />
-      </div>
-      <div class="card-body">
-        <h3 class="card-title">JAMAIK LANSE YON ALÈT SOU KÒT LI YO PANDAN KÈK MANM GANG AYISYEN AP ESEYE FIYE DEVAN PRESYON OPERASYON YO NAN PÒTOPRENS!</h3>
-        <p class="card-desc">📌 Minis Sekirite Nasyonal Jamayik la, Doktè Horace Chang, fè konnen fòs sekirite peyi a gen kèk vilnerabilite sou kòt maritim yo, paske enfòmasyon ansèvis ransèyman yo montre kèk manm gang ayisyen ap chache kite Pòtoprens akoz presyon operasyon Polis Nasyonal Dayiti a ap ogmante. Nan menm lè a, Kominote Ayisyen nan Jamayik (HCJ) lanse yon apèl pou vijilans san ostilite ni diskriminasyon, li raple ke nasyonalite pa vle di kriminalite ak ke majorite Ayisyen k ap kite peyi a se viktim vyolans lan. Otorite jamayiken yo di rimè sou rezo sosyal yo konsènan gwo chèf gang ki ta kache nan peyi a poko verifye.</p>
-        <div class="card-actions">
-          <button class="btn btn-copy" onclick="copyText(1)">📋 KOPYE TÈKS LA</button>
-          <a class="btn btn-dl" href="posts/post_1/afish.jpg" download="Larouze_Post_1.jpg">📥 TELECHAJE AFISH</a>
-        </div>
-        <textarea id="text-1" class="hidden-text">🚨🇭🇹🌊 JAMAIK LANSE YON ALÈT SOU KÒT LI YO PANDAN KÈK MANM GANG AYISYEN AP ESEYE FIYE DEVAN PRESYON OPERASYON YO NAN PÒTOPRENS!
-
-📌 Minis Sekirite Nasyonal Jamayik la, Doktè Horace Chang, fè konnen fòs sekirite peyi a gen kèk vilnerabilite sou kòt maritim yo, paske enfòmasyon ansèvis ransèyman yo montre kèk manm gang ayisyen ap chache kite Pòtoprens akoz presyon operasyon Polis Nasyonal Dayiti a ap ogmante. Nan menm lè a, Kominote Ayisyen nan Jamayik (HCJ) lanse yon apèl pou vijilans san ostilite ni diskriminasyon, li raple ke nasyonalite pa vle di kriminalite ak ke majorite Ayisyen k ap kite peyi a se viktim vyolans lan. Otorite jamayiken yo di rimè sou rezo sosyal yo konsènan gwo chèf gang ki ta kache nan peyi a poko verifye.
-
-👇 Kijan ou panse Karayib la ta dwe kowòdone repons li pou anpeche vyolans gang yo gaye? Pataje opinyon pa w nan kòmantè yo!
-
-📲 Swiv paj Larouze INFO pou w rete konekte 24 sou 24 ak tout nouvèl verifye sou Ayiti ak Karayib la!
-
-#LarouzeInfo #Ayiti #Jamaik #SekiriteRejyonal #Karayib #Gang #Dyaspora</textarea>
-      </div>
+    <div>
+      <label>Zoom Foto a</label>
+      <input type="range" id="zoom" min="70" max="190" value="100" oninput="renderPoster()">
     </div>
-  
-    <div class="card">
-      <div class="card-badge">POST 2</div>
-      <div class="card-img-box">
-        <img src="posts/post_2/afish.jpg" alt="Afish 2" loading="lazy" />
-      </div>
-      <div class="card-body">
-        <h3 class="card-title">LOPITAL INIVÈSITÈ LETA DAYITI (HUEH), "LOPITAL JENERAL LA", PRAL ROUVRI PÒT LI 2 DESANM 2026 APRE FÈMTI AKOZ ATAK AME YO!</h3>
-        <p class="card-desc">📌 Otorite sante piblik yo konfime Lopital Inivèsitè Leta Dayiti a (HUEH) — ke popilasyon an konnen kòm Lopital Jeneral la — pral reprann aktivite li le 2 desanm 2026 apre yon peryòd fèmti ki te koze pa atak ame yo nan zòn santral Pòtoprens lan. Reouvèti sa a se yon bon nouvèl pou sistèm sante peyi a ki anba gwo presyon, paske prèske mwatye etablisman sante yo toujou pa fonksyone akoz ensekirite a. Konsa, Lopital Jeneral la ka kòmanse bay swen ankò pou milye malad ki te rete san referans piblik.</p>
-        <div class="card-actions">
-          <button class="btn btn-copy" onclick="copyText(2)">📋 KOPYE TÈKS LA</button>
-          <a class="btn btn-dl" href="posts/post_2/afish.jpg" download="Larouze_Post_2.jpg">📥 TELECHAJE AFISH</a>
-        </div>
-        <textarea id="text-2" class="hidden-text">🚨🇭🇹🏥 LOPITAL INIVÈSITÈ LETA DAYITI (HUEH), "LOPITAL JENERAL LA", PRAL ROUVRI PÒT LI 2 DESANM 2026 APRE FÈMTI AKOZ ATAK AME YO!
+  </div>
+  <div style="margin-bottom:4px;">
+    <label style="display:flex;align-items:center;gap:8px;cursor:pointer;">
+      <input type="checkbox" id="fitContain" onchange="renderPoster()"> Mòd "Foto Antye" (pa koupe tèt ni kote)
+    </label>
+  </div>
+</div>
 
-📌 Otorite sante piblik yo konfime Lopital Inivèsitè Leta Dayiti a (HUEH) — ke popilasyon an konnen kòm Lopital Jeneral la — pral reprann aktivite li le 2 desanm 2026 apre yon peryòd fèmti ki te koze pa atak ame yo nan zòn santral Pòtoprens lan. Reouvèti sa a se yon bon nouvèl pou sistèm sante peyi a ki anba gwo presyon, paske prèske mwatye etablisman sante yo toujou pa fonksyone akoz ensekirite a. Konsa, Lopital Jeneral la ka kòmanse bay swen ankò pou milye malad ki te rete san referans piblik.
+<div class="panel">
+  <label>🤖 Kole blòk Gemini / Bot Telegram (1 Klik)</label>
+  <textarea id="geminiPaste" rows="3" placeholder="BADGE: SEKIRITE & LETA&#10;KICKER: PNH • POTOPRENS&#10;TITRE1: ...&#10;TITRE2: ...&#10;ANALYSE: ...&#10;DEBAT: ..."></textarea>
+  <button class="btn btn-outline" onclick="parseGemini()">⚡ RANPLI OTOMATIKMAN</button>
+</div>
 
-👇 Ki sèvis medikal ou panse Lopital Jeneral la dwe reprann an premye pou soulaje popilasyon an? Pataje opinyon pa w nan kòmantè yo!
-
-📲 Swiv paj Larouze INFO pou tout enfòmasyon verifye sou sante ak lavi sosyal an Ayiti!
-
-#LarouzeInfo #Ayiti #LopitalJeneral #HUEH #SanteAyiti #Potoprens</textarea>
-      </div>
+<div class="panel">
+  <div class="row">
+    <div>
+      <label>Badj Kategori</label>
+      <input type="text" id="badgeText" value="SEKIRITE & LETA" oninput="renderPoster()">
     </div>
-  
-    <div class="card">
-      <div class="card-badge">POST 3</div>
-      <div class="card-img-box">
-        <img src="posts/post_3/afish.jpg" alt="Afish 3" loading="lazy" />
-      </div>
-      <div class="card-body">
-        <h3 class="card-title">TRIBINAL ENTÈNASYONAL POU DWA LANMÈ A (ITLOS) REJTE DEMANN ARJANTIN POU SISPANN PWOJÈ PETWÒL "SEA LION" BÒ ZILE FALKLAND YO!</h3>
-        <p class="card-desc">📌 Tribinal Entènasyonal pou Dwa Lanmè a (ITLOS) rejte demann Arjantin te depoze pou sispann pwojè eksplwatasyon petwòl "Sea Lion" la nan lanmè tou pre Zile Falkland yo, li deklare dosye a soti deyò jiridiksyon li. Desizyon sa a se yon gwo revè diplomatik pou administrasyon Prezidan Javier Milei. Nan yon deklarasyon konjwen, Sekretè Afè Etranjè Britanik la, Ed Miliband, ansanm ak Pwokirè Jeneral Ellie Reeves, salye pwoteksyon dwa otodetèminasyon zile yo epi mande Bwenozè pou l sispann kanpay presyon ekonomik li kont teritwa a.</p>
-        <div class="card-actions">
-          <button class="btn btn-copy" onclick="copyText(3)">📋 KOPYE TÈKS LA</button>
-          <a class="btn btn-dl" href="posts/post_3/afish.jpg" download="Larouze_Post_3.jpg">📥 TELECHAJE AFISH</a>
-        </div>
-        <textarea id="text-3" class="hidden-text">🚨🌍⚖️ TRIBINAL ENTÈNASYONAL POU DWA LANMÈ A (ITLOS) REJTE DEMANN ARJANTIN POU SISPANN PWOJÈ PETWÒL "SEA LION" BÒ ZILE FALKLAND YO!
-
-📌 Tribinal Entènasyonal pou Dwa Lanmè a (ITLOS) rejte demann Arjantin te depoze pou sispann pwojè eksplwatasyon petwòl "Sea Lion" la nan lanmè tou pre Zile Falkland yo, li deklare dosye a soti deyò jiridiksyon li. Desizyon sa a se yon gwo revè diplomatik pou administrasyon Prezidan Javier Milei. Nan yon deklarasyon konjwen, Sekretè Afè Etranjè Britanik la, Ed Miliband, ansanm ak Pwokirè Jeneral Ellie Reeves, salye pwoteksyon dwa otodetèminasyon zile yo epi mande Bwenozè pou l sispann kanpay presyon ekonomik li kont teritwa a.
-
-👇 Èske ou panse tribinal entènasyonal yo ta dwe gen plis pouvwa pou rezoud konfli teritoryal yo? Pataje opinyon pa w nan kòmantè yo!
-
-📲 Swiv paj Larouze INFO pou w pa rate okenn gwo desizyon k ap make diplomasi mondyal!
-
-#LarouzeInfo #Diplomasi #ITLOS #Falkland #Arjantin #Wayomini #AktyaliteMondyal</textarea>
-      </div>
-    </div>
-  
-    <div class="card">
-      <div class="card-badge">POST 4</div>
-      <div class="card-img-box">
-        <img src="posts/post_4/afish.jpg" alt="Afish 4" loading="lazy" />
-      </div>
-      <div class="card-body">
-        <h3 class="card-title">TELESKÒP ESPASYAL JAMES WEBB DEKOUVRI LAP1-B, YON GALAKSI PRIMITIF KI GEN ANVIWON 13 MILYA LANE KI KENBE ANPRENT CHIMIK PREMYE ZETWAL YO!</h3>
-        <p class="card-desc">📌 Astwonòm k ap itilize done Teleskòp espasyal James Webb la (JWST) anonse dekouvèt LAP1-B, yon galaksi trè primitif ki gen anviwon 13 milya lane. Gras a efè lantiy gravitasyonèl, yo reyisi wè yon galaksi fèb ki gen trè piti zetwal, ki parèt kenbe anprent chimik premye zetwal yo nan linivè a. Dekouvèt sa a ap ede syantifik yo rezoud ansyen mistè sou ti galaksi ultra-fèb ki toupre Lavi Lakte nou an.</p>
-        <div class="card-actions">
-          <button class="btn btn-copy" onclick="copyText(4)">📋 KOPYE TÈKS LA</button>
-          <a class="btn btn-dl" href="posts/post_4/afish.jpg" download="Larouze_Post_4.jpg">📥 TELECHAJE AFISH</a>
-        </div>
-        <textarea id="text-4" class="hidden-text">🚨🌌🔭 TELESKÒP ESPASYAL JAMES WEBB DEKOUVRI LAP1-B, YON GALAKSI PRIMITIF KI GEN ANVIWON 13 MILYA LANE KI KENBE ANPRENT CHIMIK PREMYE ZETWAL YO!
-
-📌 Astwonòm k ap itilize done Teleskòp espasyal James Webb la (JWST) anonse dekouvèt LAP1-B, yon galaksi trè primitif ki gen anviwon 13 milya lane. Gras a efè lantiy gravitasyonèl, yo reyisi wè yon galaksi fèb ki gen trè piti zetwal, ki parèt kenbe anprent chimik premye zetwal yo nan linivè a. Dekouvèt sa a ap ede syantifik yo rezoud ansyen mistè sou ti galaksi ultra-fèb ki toupre Lavi Lakte nou an.
-
-👇 Kisa ou panse sou sa teleskòp Webb la ap revele sou kòmansman linivè a? Pataje opinyon pa w nan kòmantè yo!
-
-📲 Swiv paj Larouze INFO pou tout gwo dekouvèt syantifik ak espasyal!
-
-#LarouzeInfo #Syans #Lespas #JamesWebb #NASA #Astronomi #Dekouvet</textarea>
-      </div>
-    </div>
-  
-    <div class="card">
-      <div class="card-badge">POST 5</div>
-      <div class="card-img-box">
-        <img src="posts/post_5/afish.jpg" alt="Afish 5" loading="lazy" />
-      </div>
-      <div class="card-body">
-        <h3 class="card-title">FCC BAY SPACEX LISANS POU DEPLWAYE JISKA 1 MILYON SATELIT NAN ÒBIT BA EPI ASTWONÒM YO KRIYE ANKOLÈ!</h3>
-        <p class="card-desc">📌 Komisyon Federal Kominikasyon Etazini (FCC) bay SpaceX yon lisans pou deplwaye jiska yon milyon satelit nan òbit ba Latè, nan kad yon pwojè ki gen pou objektif sipòte santral done entèlijans atifisyèl nan lespas. Òganizasyon tankou Sosyete Astwonomik Ameriken an eksprime gwo dezakò yo, avèti ke yon konstelasyon konsa ka pèturbe rechèch astwonomik epi agrave pwoblèm debri nan òbit. Deba a ouvri yon gwo kesyon sou kiyès ki dwe kontwole espas ozalantou Latè a.</p>
-        <div class="card-actions">
-          <button class="btn btn-copy" onclick="copyText(5)">📋 KOPYE TÈKS LA</button>
-          <a class="btn btn-dl" href="posts/post_5/afish.jpg" download="Larouze_Post_5.jpg">📥 TELECHAJE AFISH</a>
-        </div>
-        <textarea id="text-5" class="hidden-text">🚨🛰️💻 FCC BAY SPACEX LISANS POU DEPLWAYE JISKA 1 MILYON SATELIT NAN ÒBIT BA EPI ASTWONÒM YO KRIYE ANKOLÈ!
-
-📌 Komisyon Federal Kominikasyon Etazini (FCC) bay SpaceX yon lisans pou deplwaye jiska yon milyon satelit nan òbit ba Latè, nan kad yon pwojè ki gen pou objektif sipòte santral done entèlijans atifisyèl nan lespas. Òganizasyon tankou Sosyete Astwonomik Ameriken an eksprime gwo dezakò yo, avèti ke yon konstelasyon konsa ka pèturbe rechèch astwonomik epi agrave pwoblèm debri nan òbit. Deba a ouvri yon gwo kesyon sou kiyès ki dwe kontwole espas ozalantou Latè a.
-
-👇 Èske ou panse konpayi prive yo dwe gen dwa mete yon milyon satelit nan lespas? Pataje opinyon pa w nan kòmantè yo!
-
-📲 Swiv paj Larouze INFO pou tout gwo nouvèl teknoloji ak lespas!
-
-#LarouzeInfo #Teknoloji #SpaceX #Starlink #Lespas #IA #Astronomi</textarea>
-      </div>
-    </div>
-  
+    <div>
+      <label>Koulè Badj</label>
+      <select id="badgeColor" onchange="renderPoster()">
+        <option value="#DC2626">Wouj — Sekirite / Ijans</option>
+        <option value="#0284C7">Ble — Diplomasi / Sante</option>
+        <option value="#D97706">Ò — Ekonomi / Dyaspora</option>
+        <option value="#7C3AED">Vyolèt — Syans / Lespas</option>
+        <option value="#0D9488">Vèt — Teknoloji / Sosyete</option>
+      </select>
     </div>
   </div>
 
-  <div id="toast" class="toast">✅ Tèks la kopye ak siksè! Ale kole l sou Facebook!</div>
+  <label>Kicker (Anlè Tit la)</label>
+  <input type="text" id="kickerText" value="AKTYALITE AYITI • ENFÒMASYON VERIFYE" oninput="renderPoster()">
 
-  <script>
-    function copyText(idx) {
-      const el = document.getElementById('text-' + idx);
-      if (el) {
-        navigator.clipboard.writeText(el.value).then(() => {
-          const toast = document.getElementById('toast');
-          toast.style.display = 'block';
-          setTimeout(() => toast.style.display = 'none', 2500);
-          const btn = event.target;
-          const orig = btn.innerText;
-          btn.innerText = '✅ KOPYE!';
-          btn.classList.add('copied');
-          setTimeout(() => {
-            btn.innerText = orig;
-            btn.classList.remove('copied');
-          }, 2000);
-        });
-      }
+  <label>Tit Liy 1 (Blan)</label>
+  <input type="text" id="title1" value="LAROUZE INFO NOUVEL CHO" oninput="renderPoster()">
+
+  <label>Tit Liy 2 (Ò)</label>
+  <input type="text" id="title2" value="TOUT DETAY YO SOTI KOUNYE A!" oninput="renderPoster()">
+
+  <label>Rezime / Pwen Kle</label>
+  <input type="text" id="sum1" value="Enfòmasyon 100% verifye sou Ayiti, dyaspora a ak lemond." oninput="renderPoster()">
+
+  <label>Kesyon pou Kòmantè</label>
+  <input type="text" id="sum2" value="Kisa ou panse de nouvèl sa a? Kòmante opinyon w!" oninput="renderPoster()">
+</div>
+
+<script>
+const canvas = document.getElementById('posterCanvas');
+const ctx = canvas.getContext('2d');
+let userPhoto = null;
+const logoImg = new Image();
+logoImg.crossOrigin = "anonymous";
+logoImg.src = "./assets/larouze_logo.jpg";
+logoImg.onload = () => renderPoster();
+
+document.getElementById('photoInput').addEventListener('change', (e) => {
+  const f = e.target.files[0];
+  if (!f) return;
+  const reader = new FileReader();
+  reader.onload = (ev) => {
+    const img = new Image();
+    img.onload = () => { userPhoto = img; renderPoster(); };
+    img.src = ev.target.result;
+  };
+  reader.readAsDataURL(f);
+});
+
+function roundRect(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+
+function fitFont(text, maxW, startPx, minPx, weight = "900") {
+  let sz = startPx;
+  while (sz > minPx) {
+    ctx.font = `${weight} ${sz}px "Arial Black", Arial, sans-serif`;
+    if (ctx.measureText(text).width <= maxW) return sz;
+    sz -= 2;
+  }
+  ctx.font = `${weight} ${minPx}px "Arial Black", Arial, sans-serif`;
+  return minPx;
+}
+
+function wrapText(text, maxW, maxLines = 3) {
+  const words = text.split(/\s+/);
+  const lines = [];
+  let cur = "";
+  for (const w of words) {
+    const test = (cur + " " + w).trim();
+    if (ctx.measureText(test).width <= maxW) cur = test;
+    else { if (cur) lines.push(cur); cur = w; }
+  }
+  if (cur) lines.push(cur);
+  return lines.slice(0, maxLines);
+}
+
+function renderPoster() {
+  const W = 1080, H = 1350;
+  ctx.fillStyle = "#060a14";
+  ctx.fillRect(0, 0, W, H);
+
+  // 1. Hero Photo
+  if (userPhoto) {
+    const zoom = Number(document.getElementById('zoom').value) / 100;
+    const posY = Number(document.getElementById('posY').value);
+    const contain = document.getElementById('fitContain').checked;
+    const tgtW = W, tgtH = 1040;
+    const scale = contain
+      ? Math.min(tgtW / userPhoto.width, tgtH / userPhoto.height) * zoom
+      : Math.max(tgtW / userPhoto.width, tgtH / userPhoto.height) * zoom;
+    const dw = userPhoto.width * scale;
+    const dh = userPhoto.height * scale;
+    const dx = (tgtW - dw) / 2;
+    const dy = (tgtH - dh) / 3 + posY;
+    ctx.save();
+    ctx.beginPath(); ctx.rect(0, 0, W, 1040); ctx.clip();
+    ctx.drawImage(userPhoto, dx, dy, dw, dh);
+    ctx.restore();
+  }
+
+  // 2. Top & Bottom Cinematic Gradients
+  const topGrad = ctx.createLinearGradient(0, 0, 0, 210);
+  topGrad.addColorStop(0, "rgba(0,0,0,0.82)");
+  topGrad.addColorStop(1, "rgba(0,0,0,0)");
+  ctx.fillStyle = topGrad;
+  ctx.fillRect(0, 0, W, 210);
+
+  const botGrad = ctx.createLinearGradient(0, 440, 0, 1040);
+  botGrad.addColorStop(0, "rgba(6,10,20,0)");
+  botGrad.addColorStop(1, "rgba(6,10,20,1)");
+  ctx.fillStyle = botGrad;
+  ctx.fillRect(0, 440, W, 600);
+  ctx.fillStyle = "#060a14";
+  ctx.fillRect(0, 1040, W, 310);
+
+  // 3. Brand Pill (Top-Left)
+  roundRect(ctx, 45, 40, 385, 82, 24);
+  ctx.fillStyle = "rgba(15,23,42,0.88)";
+  ctx.fill();
+  ctx.strokeStyle = "rgba(255,255,255,0.35)";
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  if (logoImg.complete && logoImg.naturalWidth > 0) {
+    ctx.save();
+    roundRect(ctx, 56, 49, 64, 64, 14);
+    ctx.clip();
+    ctx.drawImage(logoImg, 56, 49, 64, 64);
+    ctx.restore();
+  }
+  ctx.textAlign = "left";
+  ctx.fillStyle = "#ffffff";
+  ctx.font = '900 24px "Arial Black", Arial, sans-serif';
+  ctx.fillText("LAROUZE INFO", 132, 76);
+  ctx.fillStyle = "#fbbf24";
+  ctx.font = 'bold 14px Arial, sans-serif';
+  ctx.fillText("AKTYALITE & ENSPIRASYON", 132, 102);
+
+  // 4. Category Pill (Top-Right)
+  const badgeTxt = document.getElementById('badgeText').value.toUpperCase();
+  const badgeCol = document.getElementById('badgeColor').value;
+  roundRect(ctx, 720, 46, 315, 58, 20);
+  ctx.fillStyle = badgeCol;
+  ctx.fill();
+  ctx.strokeStyle = "rgba(255,255,255,0.45)";
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  ctx.textAlign = "center";
+  ctx.fillStyle = "#ffffff";
+  fitFont(badgeTxt, 285, 21, 14, "900");
+  ctx.fillText(badgeTxt, 877, 82);
+
+  // 5. Kicker
+  ctx.textAlign = "left";
+  ctx.fillStyle = "#fbbf24";
+  ctx.font = '900 20px "Arial Black", Arial, sans-serif';
+  ctx.fillText(document.getElementById('kickerText').value.toUpperCase(), 50, 825);
+
+  // 6. Auto-fitted Headlines
+  const t1 = document.getElementById('title1').value.toUpperCase();
+  const t2 = document.getElementById('title2').value.toUpperCase();
+  ctx.fillStyle = "#ffffff";
+  fitFont(t1, 980, 46, 26, "900");
+  ctx.fillText(t1, 50, 895);
+
+  ctx.fillStyle = "#fbbf24";
+  fitFont(t2, 980, 46, 26, "900");
+  ctx.fillText(t2, 50, 962);
+
+  // 7. Divider
+  ctx.strokeStyle = "rgba(255,255,255,0.18)";
+  ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(50, 1015); ctx.lineTo(1030, 1015); ctx.stroke();
+
+  // 8. Summary
+  const fullSub = `${document.getElementById('sum1').value} ${document.getElementById('sum2').value}`.trim();
+  ctx.fillStyle = "#e2e8f0";
+  ctx.font = '29px Arial, sans-serif';
+  const lines = wrapText(fullSub, 980, 3);
+  lines.forEach((ln, idx) => ctx.fillText(ln, 50, 1072 + idx * 42));
+
+  // 9. Footer
+  ctx.fillStyle = "#38bdf8";
+  ctx.font = '900 18px "Arial Black", Arial, sans-serif';
+  ctx.fillText("LAROUZE INFO  |  AKTYALITE & ENSPIRASYON", 50, 1285);
+  ctx.textAlign = "right";
+  ctx.fillStyle = "#fbbf24";
+  ctx.fillText("LI TOUT DETAY YO NAN POST LA  >>>", 1030, 1285);
+}
+
+function parseGemini() {
+  const raw = document.getElementById('geminiPaste').value;
+  if (!raw) return;
+  const map = { 'BADGE': 'badgeText', 'KICKER': 'kickerText', 'TITRE1': 'title1', 'TITRE2': 'title2', 'ANALYSE': 'sum1', 'DEBAT': 'sum2' };
+  raw.split('\n').forEach(line => {
+    const idx = line.indexOf(':');
+    if (idx > 0) {
+      const k = line.substring(0, idx).trim().toUpperCase().replace(/^[*-\s]+/, '');
+      const v = line.substring(idx + 1).trim();
+      if (map[k] && v) document.getElementById(map[k]).value = v;
     }
-  </script>
+  });
+  renderPoster();
+}
+
+function downloadPoster() {
+  const link = document.createElement('a');
+  link.download = 'larouze_info_' + Date.now() + '.jpg';
+  link.href = canvas.toDataURL('image/jpeg', 0.95);
+  link.click();
+}
+
+function copyFacebookPost() {
+  const t1 = document.getElementById('title1').value.toUpperCase();
+  const t2 = document.getElementById('title2').value.toUpperCase();
+  const s1 = document.getElementById('sum1').value;
+  const s2 = document.getElementById('sum2').value;
+  const post = `🚨 ${t1} ${t2}\n\n📌 ${s1}\n\n👇 ${s2}\n\n📲 Swiv paj Larouze INFO pou w rete konekte 24 sou 24 ak tout aktyalite verifye sou Ayiti ak lemond!\n\n#LarouzeInfo #Ayiti #Aktyalite #NouvelAyiti`;
+  navigator.clipboard.writeText(post).then(() => alert("✅ Tèks pòs Facebook la kopye!"));
+}
+
+renderPoster();
+</script>
 </body>
 </html>
