@@ -1,21 +1,37 @@
-name: Larouze INFO Cloud 24-7
+name: Larouze INFO Cloud 24-7 (Zero-Sport + Zephyr Reels)
+
 on:
   schedule:
     - cron: '0 * * * *'
   workflow_dispatch:
+
+permissions:
+  contents: write
+
 jobs:
-  larouze-cloud:
+  hourly_news_batch:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '20'
-      - name: Install FFmpeg
-        run: sudo apt-get update && sudo apt-get install -y ffmpeg curl
-      - name: Run Larouze Cloud Engine
+
+      - name: Setup FFmpeg & Python deps
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg fonts-dejavu-core
+          python3 -m pip install --quiet pillow edge-tts
+
+      - name: Run Hourly Zero-Sport Batch (5 Model A Posters + 1 Reels Safe-Area Zephyr Broadcast)
         env:
-          TELEGRAM_BOT_TOKEN: ${{ vars.TELEGRAM_BOT_TOKEN }}
-          TELEGRAM_CHAT_ID: ${{ vars.TELEGRAM_CHAT_ID }}
-          RUN_HOURLY: 'true'
-        run: node cloud/larouze_cloud_engine.mjs
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          python3 cloud_studio/run_cloud_job.py --mode batch
+
+      - name: Commit Updated Published History (Built-in GITHUB_TOKEN - Never Expires)
+        run: |
+          git config user.name "Larouze INFO Bot"
+          git config user.email "bot@larouze.info"
+          git add published_history.json
+          git diff --staged --quiet || git commit -m "chore: hourly batch published_history sync"
+          git push
