@@ -1,0 +1,44 @@
+name: Larouze INFO Phone Bot (On-Demand)
+
+on:
+  workflow_dispatch:
+    inputs:
+      topic:
+        description: 'Sijè nouvèl Kreyòl / Fransè / Anglè'
+        required: true
+        default: 'Alix Didier Fils-Aimé Haïti sécurité PNH'
+      chat_id:
+        description: 'Telegram Chat ID'
+        required: false
+        default: '6205371644'
+
+permissions:
+  contents: write
+
+jobs:
+  phone_request:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup FFmpeg & Python deps
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg fonts-dejavu-core
+          python3 -m pip install --quiet pillow edge-tts
+
+      - name: Generate Model A Poster + Reels Safe-Area Zephyr Video & Send to Telegram
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ github.event.inputs.chat_id }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          python3 cloud_studio/run_cloud_job.py --mode single --topic "${{ github.event.inputs.topic }}" --chat-id "${{ github.event.inputs.chat_id }}"
+
+      - name: Save Published History (Never Expires via GITHUB_TOKEN)
+        run: |
+          git config user.name "Larouze INFO Bot"
+          git config user.email "bot@larouze.info"
+          git add published_history.json
+          git diff --staged --quiet || git commit -m "chore: update published_history after phone request"
+          git push
