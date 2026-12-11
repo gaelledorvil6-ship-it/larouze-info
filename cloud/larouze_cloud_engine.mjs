@@ -440,6 +440,35 @@ async function fetchVerifiedPhoto(query, newsData, destPath) {
   return false;
 }
 
+function sanitizeNewsSnippet(rawDesc) {
+  let s = cleanSourceSuffix(rawDesc || '');
+  if (!s) return '';
+  // Remove common French/English paywall, login, bookmark, and cookie UI boilerplate
+  const junkPatterns = [
+    /pour sauvegarder un article[^.!?]*[.!?]?/gi,
+    /vous devez vous connecter[^.!?]*[.!?]?/gi,
+    /connectez-vous[^.!?]*[.!?]?/gi,
+    /abonnez-vous[^.!?]*[.!?]?/gi,
+    /créez (un|votre) compte[^.!?]*[.!?]?/gi,
+    /déjà abonné[^.!?]*[.!?]?/gi,
+    /sign in to[^.!?]*[.!?]?/gi,
+    /log in to[^.!?]*[.!?]?/gi,
+    /subscribe to[^.!?]*[.!?]?/gi,
+    /create a free account[^.!?]*[.!?]?/gi,
+    /to save (this|an) article[^.!?]*[.!?]?/gi,
+    /continue reading[^.!?]*[.!?]?/gi,
+    /read the full (story|article)[^.!?]*[.!?]?/gi
+  ];
+  for (const rx of junkPatterns) {
+    s = s.replace(rx, ' ');
+  }
+  s = s.replace(/\s+/g, ' ').trim();
+  // Remove broken trailing preposition/article before a period (e.g. "détruite par un .")
+  s = s.replace(/\b(un|une|des|le|la|les|du|de|d'|au|aux|par|pour|avec|dans|sur|a|an|the|by|for|with|in|on|of|to)\s*\.\s*$/i, '.');
+  s = s.replace(/\.\.\.$/, '.').trim();
+  return s;
+}
+
 async function searchLiveNews(topic, historyList = []) {
   let rawTitle = '';
   let combinedDesc = '';
@@ -468,7 +497,10 @@ async function searchLiveNews(topic, historyList = []) {
 
           const candTitle = tMatch ? cleanSourceSuffix(tMatch[1]) : '';
           const candUrl = urlMatch ? decodeURIComponent(urlMatch[1]) : '';
+          const candDesc = dMatch ? sanitizeNewsSnippet(dMatch[1]) : '';
           if (!candTitle || candTitle.length < 15) continue;
+          // Skip items whose description is empty or pure boilerplate after sanitization
+          if (!candDesc || candDesc.length < 60) continue;
 
           // Skip if already in published history!
           if (isAlreadyPublished(candTitle, candUrl, historyList)) continue;
@@ -477,7 +509,7 @@ async function searchLiveNews(topic, historyList = []) {
           articleUrl = candUrl;
           if (imgMatch) newsImage = decodeHtml(imgMatch[1]);
           if (srcMatch) sourceName = decodeHtml(srcMatch[1]);
-          if (dMatch) combinedDesc = cleanSourceSuffix(dMatch[1]).replace(/\.\.\.$/, '.');
+          combinedDesc = candDesc;
           break;
         }
         if (rawTitle) break;
@@ -488,7 +520,7 @@ async function searchLiveNews(topic, historyList = []) {
 
   if (!rawTitle) rawTitle = cleanSourceSuffix(topic);
   if (!combinedDesc || combinedDesc.length < 50) {
-    combinedDesc = `${rawTitle}. Otorite yo ak sous ofisyèl yo ap swiv evolisyon dosye sa a de prè pandan plis detay ap kontinye soti sou teren an.`;
+    combinedDesc = `${rawTitle}.`;
   }
 
   const creoleTitle = await translateText(rawTitle, 'ht');
@@ -519,44 +551,52 @@ function buildLarouzePost(topic, newsData, preferUserTitle = false) {
   let badge = "FLASH INFO";
   let badgeColor = "#DC2626";
   let kicker = "AKTYALITE VERIFYE";
+  let hookQuestion = "Ki opinyon pa w sou nouvèl sa a? 👇";
+  let hashtags = "#LarouzeInfo #Aktyalite #Entènasyonal #Enfo";
 
   if (tLow.includes('polis') || tLow.includes('pnh') || tLow.includes('gang') || tLow.includes('sekirite') || tLow.includes('operasyon') || tLow.includes('solda') || tLow.includes('fils-aim') || tLow.includes('fadh')) {
     badge = "SEKIRITE & LETA";
     badgeColor = "#DC2626";
     kicker = "PRIMATI • PNH & SEKIRITE";
+    hookQuestion = "Èske w panse mezi sekirite sa yo ap bay rezilta sou teren an? 🇭🇹👇";
+    hashtags = "#LarouzeInfo #Ayiti #Sekirite #PNH";
   } else if (tLow.includes('nasyonzini') || tLow.includes('onu') || tLow.includes('trump') || tLow.includes('bukele') || tLow.includes('salvador') || tLow.includes('diplomasi') || tLow.includes('g20') || tLow.includes('oea') || tLow.includes('caricom')) {
     badge = "DIPLOMASI MONDYAL";
     badgeColor = "#0284C7";
     kicker = "DIPLOMASI • AYITI & LEMOND";
+    hookQuestion = "Ki enpak desizyon diplomatik sa a ka genyen nan mwa k ap vini yo? 🌍👇";
+    hashtags = "#LarouzeInfo #Diplomasi #Entènasyonal #Ayiti";
   } else if (tLow.includes('webb') || tLow.includes('nasa') || tLow.includes('lespas') || tLow.includes('syans') || tLow.includes('galaksi') || tLow.includes('voyager') || tLow.includes('esa') || tLow.includes('hubble')) {
     badge = "SYANS & LESPAS";
     badgeColor = "#7C3AED";
     kicker = "NASA & ESA • DEKOUVÈT SYANTIFIK";
+    hookQuestion = "Ki sa dekouvèt syantifik sa a aprann nou sou linivè a? 🔭👇";
+    hashtags = "#LarouzeInfo #Syans #Lespas #Dekouvèt";
   } else if (tLow.includes('ekonomi') || tLow.includes('brh') || tLow.includes('bank mondyal') || tLow.includes('dyaspora') || tLow.includes('agrikilti') || tLow.includes('bid') || tLow.includes('fmi') || tLow.includes('ladwàn')) {
     badge = "EKONOMI & DYASPORA";
     badgeColor = "#D97706";
     kicker = "EKONOMI • FINANS & DYASPORA";
-  } else if (tLow.includes('tps') || tLow.includes('imigrasyon') || tLow.includes('depòtasyon') || tLow.includes('sante') || tLow.includes('oms') || tLow.includes('lopital') || tLow.includes('dwa moun')) {
+    hookQuestion = "Kijan desizyon ekonomik sa a ap afekte lavi chak jou fanmi yo? 💵👇";
+    hashtags = "#LarouzeInfo #Ekonomi #Ayiti #DyasporaAyisyen";
+  } else if (tLow.includes('tps') || tLow.includes('imigrasyon') || tLow.includes('depòtasyon') || tLow.includes('sante') || tLow.includes('oms') || tLow.includes('lopital') || tLow.includes('dwa moun') || tLow.includes('unicef') || tLow.includes('imanitè')) {
     badge = "SOSYETE & DYASPORA";
     badgeColor = "#0284C7";
-    kicker = "DYASPORA • SANTE & DWA MOUN";
+    kicker = "DYASPORA • SANTE & IMANITÈ";
+    hookQuestion = "Ki aksyon ijan otorite yo dwe pran pou sipòte fanmi ki pi vilnerab yo? 👇";
+    hashtags = "#LarouzeInfo #Sosyete #Imanitè #DyasporaAyisyen";
   }
 
   let bodyFacts = polishCreoleTerms(decodeHtml(newsData.desc || '')).replace(/\s+/g, ' ').trim();
-  if (bodyFacts.length < 220) {
-    bodyFacts += ` Daprè enfòmasyon ki verifye nan laprès (${newsData.sourceName || 'Sous Ofisyèl'}), devlopman sa a gen gwo enpak sou sitiyasyon aktyèl la epi otorite konsène yo ap prepare pwochen etap yo nan jou k ap vini yo.`;
-  }
+  const srcLabel = newsData.sourceName ? ` (Sous : ${newsData.sourceName})` : '';
 
   const postText =
-`🚨 ${cleanTitle.toUpperCase()}!
+`${hookQuestion}
 
-📌 ${bodyFacts}
+${cleanTitle}.
 
-👇 Kisa ou panse de nouvèl sa a? Pataje opinyon pa w nan kòmantè yo!
+${bodyFacts}${srcLabel}
 
-📲 Swiv paj Larouze INFO pou w rete konekte 24 sou 24 ak tout gwo aktyalite verifye sou Ayiti ak lemond!
-
-#LarouzeInfo #Ayiti #NouvelAyiti #Aktyalite #HaitiNews`;
+${hashtags}`;
 
   return {
     badge,
@@ -564,7 +604,7 @@ function buildLarouzePost(topic, newsData, preferUserTitle = false) {
     kicker,
     t1,
     t2,
-    sum1: `${cleanTitle} • Sous: ${newsData.sourceName || 'Verifye'} • Kòmante!`,
+    sum1: `${cleanTitle} • Sous: ${newsData.sourceName || 'Verifye'}`,
     postText
   };
 }
