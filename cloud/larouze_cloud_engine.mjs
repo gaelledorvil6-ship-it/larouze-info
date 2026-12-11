@@ -348,16 +348,18 @@ async function fetchVerifiedPhoto(query, newsData, destPath) {
     return true;
   }
 
-  // 1. Try article og:image first (full resolution press photo, zero white padding)
+  // 1. Try the exact article's og:image or twitter:image first (guarantees poster matches post!)
   if (newsData && newsData.articleUrl) {
     try {
       const artRes = await fetch(newsData.articleUrl, { headers: { 'User-Agent': USER_AGENT }, signal: AbortSignal.timeout(6000) });
       if (artRes.ok) {
         const html = await artRes.text();
-        const ogMatch = html.match(/property=["']og:image["'][^>]+content=["'](https?:\/\/[^"']+)["']/i)
-                     || html.match(/content=["'](https?:\/\/[^"']+)["'][^>]+property=["']og:image["']/i);
-        if (ogMatch && ogMatch[1] && !/logo|icon|avatar|flag|birthday|greeting/i.test(ogMatch[1])) {
-          const imgRes = await fetch(decodeHtml(ogMatch[1]), { headers: { 'User-Agent': USER_AGENT }, signal: AbortSignal.timeout(6000) });
+        const imgMatch = html.match(/property=["']og:image["'][^>]+content=["'](https?:\/\/[^"']+)["']/i)
+                      || html.match(/content=["'](https?:\/\/[^"']+)["'][^>]+property=["']og:image["']/i)
+                      || html.match(/name=["']twitter:image["'][^>]+content=["'](https?:\/\/[^"']+)["']/i)
+                      || html.match(/content=["'](https?:\/\/[^"']+)["'][^>]+name=["']twitter:image["']/i);
+        if (imgMatch && imgMatch[1] && !/logo|icon|avatar|flag|birthday|greeting|default|placeholder/i.test(imgMatch[1])) {
+          const imgRes = await fetch(decodeHtml(imgMatch[1]), { headers: { 'User-Agent': USER_AGENT }, signal: AbortSignal.timeout(6000) });
           if (imgRes.ok) {
             const buf = Buffer.from(await imgRes.arrayBuffer());
             if (buf.length > 22000) {
@@ -370,7 +372,47 @@ async function fetchVerifiedPhoto(query, newsData, destPath) {
     } catch (e) {}
   }
 
-  // 2. Try Wikipedia / Wikimedia Commons with compliant User-Agent (always full-bleed HD photos)
+  // 2. Try the exact article's Bing News RSS image (without &c=7 white padding) BEFORE generic wiki fallbacks
+  if (newsData && newsData.newsImage) {
+    try {
+      const rawBingImg = newsData.newsImage.replace(/^http:/, 'https:').replace(/&c=\d+/g, '');
+      const imgRes = await fetch(rawBingImg, { headers: { 'User-Agent': USER_AGENT }, signal: AbortSignal.timeout(6000) });
+      if (imgRes.ok) {
+        const buf = Buffer.from(await imgRes.arrayBuffer());
+        if (buf.length > 15000) {
+          fs.writeFileSync(destPath, buf);
+          return true;
+        }
+      }
+    } catch (e) {}
+  }
+
+  // 3. Fallback: Wikimedia Commons search using the ACTUAL article title (not an unrelated hint)
+  try {
+    const searchSubject = newsData?.rawTitle || query;
+    const enQ = await translateText(searchSubject, 'en');
+    const cUrl = `https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrsearch=${encodeURIComponent('filetype:bitmap ' + (enQ || searchSubject))}&gsrnamespace=6&gsrlimit=5&prop=imageinfo&iiprop=url&iiurlwidth=1200&format=json`;
+    const cRes = await fetch(cUrl, { headers: { 'User-Agent': WIKI_UA }, signal: AbortSignal.timeout(6000) });
+    if (cRes.ok) {
+      const cData = await cRes.json();
+      const pages = cData.query?.pages || {};
+      for (const pid of Object.keys(pages)) {
+        const thumbUrl = pages[pid]?.imageinfo?.[0]?.thumburl || pages[pid]?.imageinfo?.[0]?.url;
+        if (thumbUrl && /\.(jpg|jpeg|png)$/i.test(thumbUrl) && !/flag|map|logo|icon/i.test(thumbUrl)) {
+          const imgRes = await fetch(thumbUrl, { headers: { 'User-Agent': WIKI_UA }, signal: AbortSignal.timeout(6000) });
+          if (imgRes.ok) {
+            const buf = Buffer.from(await imgRes.arrayBuffer());
+            if (buf.length > 25000) {
+              fs.writeFileSync(destPath, buf);
+              return true;
+            }
+          }
+        }
+      }
+    }
+  } catch (e) {}
+
+  // 4. Last resort: Wikipedia pageimage for wikiHint / query
   const wikiCandidates = [newsData?.wikiHint, query].filter(Boolean);
   for (const wTitle of wikiCandidates) {
     for (const lang of ['en', 'fr']) {
@@ -396,45 +438,6 @@ async function fetchVerifiedPhoto(query, newsData, destPath) {
         }
       } catch (e) {}
     }
-  }
-
-  // 3. Try Wikimedia Commons search
-  try {
-    const enQ = await translateText(query, 'en');
-    const cUrl = `https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrsearch=${encodeURIComponent('filetype:bitmap ' + (enQ || query))}&gsrnamespace=6&gsrlimit=5&prop=imageinfo&iiprop=url&iiurlwidth=1200&format=json`;
-    const cRes = await fetch(cUrl, { headers: { 'User-Agent': WIKI_UA }, signal: AbortSignal.timeout(6000) });
-    if (cRes.ok) {
-      const cData = await cRes.json();
-      const pages = cData.query?.pages || {};
-      for (const pid of Object.keys(pages)) {
-        const thumbUrl = pages[pid]?.imageinfo?.[0]?.thumburl || pages[pid]?.imageinfo?.[0]?.url;
-        if (thumbUrl && /\.(jpg|jpeg|png)$/i.test(thumbUrl) && !/flag|map|logo|icon/i.test(thumbUrl)) {
-          const imgRes = await fetch(thumbUrl, { headers: { 'User-Agent': WIKI_UA }, signal: AbortSignal.timeout(6000) });
-          if (imgRes.ok) {
-            const buf = Buffer.from(await imgRes.arrayBuffer());
-            if (buf.length > 25000) {
-              fs.writeFileSync(destPath, buf);
-              return true;
-            }
-          }
-        }
-      }
-    }
-  } catch (e) {}
-
-  // 4. Bing News Image WITHOUT &c=7 (so Bing never adds white border padding!)
-  if (newsData && newsData.newsImage) {
-    try {
-      const rawBingImg = newsData.newsImage.replace(/^http:/, 'https:').replace(/&c=\d+/g, '');
-      const imgRes = await fetch(rawBingImg, { headers: { 'User-Agent': USER_AGENT }, signal: AbortSignal.timeout(6000) });
-      if (imgRes.ok) {
-        const buf = Buffer.from(await imgRes.arrayBuffer());
-        if (buf.length > 15000) {
-          fs.writeFileSync(destPath, buf);
-          return true;
-        }
-      }
-    } catch (e) {}
   }
 
   return false;
@@ -598,13 +601,17 @@ ${bodyFacts}${srcLabel}
 
 ${hashtags}`;
 
+  const posterSummary = bodyFacts.length > 15
+    ? bodyFacts.split(/(?<=[.!?])\s+/)[0].slice(0, 155)
+    : `${cleanTitle} • Sous: ${newsData.sourceName || 'Verifye'}`;
+
   return {
     badge,
     badgeColor,
     kicker,
     t1,
     t2,
-    sum1: `${cleanTitle} • Sous: ${newsData.sourceName || 'Verifye'}`,
+    sum1: posterSummary,
     postText
   };
 }
