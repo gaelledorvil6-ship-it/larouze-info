@@ -94,6 +94,9 @@ function polishCreoleTerms(str) {
     .replace(/\bSecurity Council\b/gi, 'Konsèy Sekirite')
     .replace(/\bUnited Nations\b/gi, 'Nasyonzini')
     .replace(/\bWorld Bank\b/gi, 'Bank Mondyal')
+    .replace(/[_—–]/g, ' ')
+    .replace(/\s+-\s+/g, ', ')
+    .replace(/\s+/g, ' ')
     .trim();
 }
 
