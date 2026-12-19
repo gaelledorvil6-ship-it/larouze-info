@@ -40,6 +40,9 @@ def probe_duration(file_path: str) -> float:
 
 def generate_voice_zephyr(text: str, out_wav: str, api_key: str | None = None) -> float:
     """Synthesize Haitian Creole news narration using Gemini TTS voice 'Zephyr' (with Edge-TTS fallback)."""
+    # Ensure multilingual/French TTS pronounces the final 'e' in Larouze (Creole 'e' = 'é') instead of silent 'Larouz'
+    import re as _re
+    text = _re.sub(r"\b[Ll]arouze\b", "Larouzé", text)
     key = (api_key or os.environ.get("GEMINI_API_KEY") or "").strip()
     out_path = Path(out_wav)
     if out_path.exists() and out_path.stat().st_size > 4000:
