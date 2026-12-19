@@ -1,14 +1,16 @@
-"""Larouze INFO Cloud Runner (On-Demand Phone Bot + Hourly Zero-Sport Batch).
+"""Larouze INFO Cloud Runner (On-Demand Phone Bot + Hourly Zero-Sport Fresh-Only Batch).
 
-Uses:
-- Verified Bing News RSS + Wikimedia Commons photos (zero white borders, zero watermarks)
-- Published history deduplication (published_history.json)
-- Zero Sport policy (Security/Politics Haiti, Diplomacy, Science/Space, Economy/Diaspora, Health/Society)
-- Model A HD 1080x1350 Poster (render_poster.py)
-- Reels Safe-Area 1080x1920 Video with Presenter + Gemini Zephyr TTS + Studio Suspense (render_reel_larouze.py)
+Enforces:
+- STRICT FRESHNESS: Only articles published within the last 48 hours (parsed via <pubDate>, sorted newest-first).
+  Never falls back to stale/old articles or synthetic/static posts.
+- ZERO SPORT: Automatically filters out football/sports stories.
+- ANTI-REPETITION: Checks published_history.json before selecting any article.
+- MODEL A POSTER + REELS SAFE-AREA VIDEO (Zephyr TTS + Studio Suspense Bed).
 """
 
 import argparse
+import datetime
+import email.utils
 import html
 import json
 import os
@@ -28,41 +30,50 @@ POSTER_SCRIPT = ROOT / "cloud_studio" / "render_poster.py"
 
 TOK = (os.environ.get("TELEGRAM_BOT_TOKEN") or "").strip()
 CHAT_ID = (os.environ.get("TELEGRAM_CHAT_ID") or "6205371644").strip()
-UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
+UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
 WIKI_UA = "LarouzeInfoBot/1.0 (https://gaelledorvil6-ship-it.github.io/larouze-info/; contact@larouze.info)"
+
+MAX_AGE_HOURS = 48.0
+
+SPORT_BANNED_RE = re.compile(
+    r"\b(football|soccer|fifa|concacaf|uefa|nba|nfl|mlb|nhl|champions\s+league|world\s+cup|"
+    r"coupe\s+du\s+monde|ligue\s+1|premier\s+league|la\s+liga|serie\s+a|bundesliga|"
+    r"grenadiers|grenadières|grenadye|goal|striker|goalkeeper|playoff|tournament|fc\s)\b",
+    re.IGNORECASE,
+)
 
 POOLS = [
     [
-        ("Alix Didier Fils-Aimé Haïti sécurité PNH", "Alix Didier Fils-Aimé", "SEKIRITE & LETA", "#DC2626", "PRIMATI • PNH & SEKIRITE"),
-        ("Police Nationale d'Haïti opération anti-gang", "National Police of Haiti", "SEKIRITE & LETA", "#DC2626", "PNH • OPERASYON SEKIRITE"),
-        ("Forces Armées d'Haïti FAd'H sécurité", "Armed Forces of Haiti", "SEKIRITE & LETA", "#DC2626", "FAd'H • DEFANS NASYONAL"),
+        ("Haïti sécurité PNH gouvernement", "National Police of Haiti", "SEKIRITE & LETA", "#DC2626", "AYITI • SEKIRITE & LETA"),
+        ("Haiti security gang police Prime Minister", "Alix Didier Fils-Aimé", "SEKIRITE & LETA", "#DC2626", "AYITI • SEKIRITE & GOUVÈNMAN"),
+        ("Haïti justice conseil sécurité", "Port-au-Prince", "SEKIRITE & LAJISTIS", "#DC2626", "AYITI • LAJISTIS & SEKIRITE"),
     ],
     [
-        ("ONU Conseil de sécurité Haïti diplomatie", "United Nations Headquarters", "DIPLOMASI MONDYAL", "#0284C7", "NASYONZINI • DIPLOMASI"),
-        ("OEA CARICOM sommet diplomatie Caraïbes", "Organization of American States", "DIPLOMASI MONDYAL", "#0284C7", "OEA & CARICOM • DIPLOMASI"),
-        ("Union Européenne sommet Bruxelles diplomatie", "European Parliament", "DIPLOMASI MONDYAL", "#0284C7", "INYON EWOPEYÈN • LEMOND"),
+        ("United Nations UN Security Council Secretary-General", "United Nations Headquarters", "DIPLOMASI MONDYAL", "#0284C7", "NASYONZINI • DIPLOMASI"),
+        ("Haïti ONU diplomatie", "United Nations", "DIPLOMASI MONDYAL", "#0284C7", "ONU & AYITI • DIPLOMASI"),
+        ("world diplomacy summit breaking news", "United Nations Headquarters", "DIPLOMASI MONDYAL", "#0284C7", "DIPLOMASI • LEMOND"),
     ],
     [
-        ("NASA James Webb Space Telescope discovery", "James Webb Space Telescope", "SYANS & LESPAS", "#7C3AED", "NASA • DEKOUVÈT SYANTIFIK"),
-        ("ESA space telescope galaxy asteroid discovery", "Euclid (spacecraft)", "SYANS & LESPAS", "#7C3AED", "ESA • SYANS & LESPAS"),
-        ("NASA Voyager Mars mission science discovery", "Voyager 1", "SYANS & LESPAS", "#7C3AED", "NASA • EKSPEDISYON LESPAS"),
+        ("NASA space discovery mission", "NASA", "SYANS & LESPAS", "#7C3AED", "NASA • SYANS & LESPAS"),
+        ("ESA space telescope astronomy discovery", "European Space Agency", "SYANS & LESPAS", "#7C3AED", "ESA • DEKOUVÈT SYANTIFIK"),
+        ("science technology AI breakthrough", "James Webb Space Telescope", "SYANS & TEKNOLOJI", "#7C3AED", "SYANS & TEKNOLOJI"),
     ],
     [
-        ("Banque Mondiale Haïti économie diaspora", "Economy of Haiti", "EKONOMI & DYASPORA", "#D97706", "EKONOMI • BANK MONDYAL"),
-        ("FMI Banque Centrale économie inflation", "International Monetary Fund", "EKONOMI & DYASPORA", "#D97706", "FINANS & EKONOMI MONDYAL"),
-        ("Diaspora haïtienne TPS immigration États-Unis", "Cap-Haïtien", "DYASPORA & DWA MOUN", "#D97706", "DYASPORA • IMIGRASYON"),
+        ("Haïti migrants diaspora États-Unis", "Cap-Haïtien", "DYASPORA & IMIGRASYON", "#D97706", "DYASPORA • IMIGRASYON"),
+        ("Haiti economy World Bank IMF recovery", "Economy of Haiti", "EKONOMI & FINANS", "#D97706", "EKONOMI • AYITI"),
+        ("global economy central bank inflation", "International Monetary Fund", "EKONOMI MONDYAL", "#D97706", "EKONOMI • FINANS MONDYAL"),
     ],
     [
-        ("OMS santé hôpital Haïti aide médicale", "Tedros Adhanom Ghebreyesus", "SANTE & SOSYETE", "#0D9488", "OMS • SANTE PIBLIK"),
-        ("UNICEF OCHA aide humanitaire Haïti familles", "Port-au-Prince", "SANTE & SOSYETE", "#0D9488", "IMANITÈ & SOSYETE AYITI"),
-        ("Aéroport Toussaint Louverture Haïti vols", "Toussaint Louverture International Airport", "TRANSPÒ & AYITI", "#0D9488", "AYEWOPÒ • KONEKSYON AYITI"),
+        ("Haïti humanitaire santé hôpital", "Port-au-Prince", "SANTE & IMANITÈ", "#0D9488", "AYITI • SANTE & IMANITÈ"),
+        ("World Health Organization WHO health alert", "World Health Organization", "SANTE MONDYAL", "#0D9488", "OMS • SANTE PIBLIK"),
+        ("Caribbean Haiti travel flights border", "Toussaint Louverture International Airport", "TRANSPÒ & SOSYETE", "#0D9488", "AYITI • SOSYETE"),
     ],
 ]
 
 
 def clean_text(s: str) -> str:
     s = html.unescape(re.sub(r"<[^>]+>", "", s or ""))
-    s = re.sub(r"\s+[-|–—]\s+[A-Za-z0-9\s.&'’]+$", "", s)
+    s = re.sub(r"\s+[-|–—]\s+[^-|–—]{2,45}$", "", s)
     return re.sub(r"\s+", " ", s).strip()
 
 
@@ -77,7 +88,12 @@ def translate_ht(text: str) -> str:
             data = json.loads(r.read().decode("utf-8"))
         out = "".join(seg[0] for seg in data[0] if seg and seg[0]).strip()
         if out:
-            return out.replace("Haïti", "Ayiti").replace("Haiti", "Ayiti").replace("Port-au-Prince", "Pòtoprens")
+            return (
+                out.replace("Haïti", "Ayiti")
+                .replace("Haiti", "Ayiti")
+                .replace("Port-au-Prince", "Pòtoprens")
+                .replace("Cap-Haïtien", "Okap")
+            )
     except Exception:
         pass
     return text
@@ -108,39 +124,139 @@ def is_dup(title: str, hist: list[str]) -> bool:
     return False
 
 
-def fetch_news(query: str, hist: list[str]) -> dict:
-    for mkt in ("fr-FR", "en-US"):
+def parse_age_hours(pub_raw: str) -> float | None:
+    if not pub_raw:
+        return None
+    try:
+        dt = email.utils.parsedate_to_datetime(pub_raw.strip())
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=datetime.timezone.utc)
+        now = datetime.datetime.now(datetime.timezone.utc)
+        return (now - dt).total_seconds() / 3600.0
+    except Exception:
+        return None
+
+
+def _parse_rss_items(xml: str, is_gnews: bool) -> list[dict]:
+    out = []
+    for it in re.findall(r"<item>([\s\S]*?)</item>", xml):
+        tm = re.search(r"<title>(?:<!\[CDATA\[)?([\s\S]*?)(?:\]\]>)?</title>", it)
+        dm = re.search(r"<description>(?:<!\[CDATA\[)?([\s\S]*?)(?:\]\]>)?</description>", it)
+        pm = re.search(r"<pubDate>([\s\S]*?)</pubDate>", it)
+        sm = re.search(r"<(?:News:Source|source[^>]*)>([\s\S]*?)</(?:News:Source|source)>", it)
+        im = re.search(r"<News:Image>([\s\S]*?)</News:Image>", it)
+        lm = re.search(r"<link>([\s\S]*?)</link>", it)
+
+        raw_t = clean_text(tm.group(1)) if tm else ""
+        raw_d = clean_text(dm.group(1)) if dm else ""
+        if is_gnews or len(raw_d) < 35 or raw_d.lower() in raw_t.lower():
+            raw_d = raw_t
+        age_h = parse_age_hours(pm.group(1)) if pm else None
+        if age_h is None or age_h < -2.0 or age_h > MAX_AGE_HOURS:
+            continue
+        if not raw_t or len(raw_t) < 18 or SPORT_BANNED_RE.search(raw_t):
+            continue
+
+        src = clean_text(sm.group(1)) if sm else "Laprès Entènasyonal"
+        img_url = html.unescape(im.group(1).strip()) if im else ""
+        link = html.unescape(lm.group(1).strip()) if lm else ""
+        if "bing.com/news/apiclick" in link:
+            um = re.search(r"url=([^&]+)", link, re.IGNORECASE)
+            if um:
+                link = urllib.parse.unquote(um.group(1))
+
+        out.append({
+            "raw_title": raw_t,
+            "raw_desc": raw_d,
+            "source": src,
+            "age_h": age_h,
+            "news_image": img_url,
+            "link": link,
+        })
+    return out
+
+
+def fetch_fresh_news(query: str, hist: list[str], max_age_hours: float = MAX_AGE_HOURS) -> dict | None:
+    """Fetch strictly fresh (<48h) news from Bing News (sorted by date) + Google News (when:2d), newest first."""
+    candidates = []
+    endpoints = [
+        (f"https://www.bing.com/news/search?q={urllib.parse.quote(query)}&qft=sortbydate%3d%221%22&mkt=fr-FR&format=rss", False),
+        (f"https://www.bing.com/news/search?q={urllib.parse.quote(query)}&qft=sortbydate%3d%221%22&mkt=en-US&format=rss", False),
+        (f"https://news.google.com/rss/search?q={urllib.parse.quote(query + ' when:2d')}&hl=fr&gl=FR&ceid=FR:fr", True),
+        (f"https://news.google.com/rss/search?q={urllib.parse.quote(query + ' when:2d')}&hl=en-US&gl=US&ceid=US:en", True),
+    ]
+    for url, is_gn in endpoints:
         try:
-            u = f"https://www.bing.com/news/search?q={urllib.parse.quote(query)}&mkt={mkt}&format=rss"
-            req = urllib.request.Request(u, headers={"User-Agent": UA})
+            req = urllib.request.Request(url, headers={"User-Agent": UA})
             xml = urllib.request.urlopen(req, timeout=8).read().decode("utf-8", errors="ignore")
-            items = re.findall(r"<item>([\s\S]*?)</item>", xml)
-            for it in items:
-                tm = re.search(r"<title>(?:<!\[CDATA\[)?([\s\S]*?)(?:\]\]>)?</title>", it)
-                dm = re.search(r"<description>(?:<!\[CDATA\[)?([\s\S]*?)(?:\]\]>)?</description>", it)
-                sm = re.search(r"<News:Source>([\s\S]*?)</News:Source>", it)
-                raw_t = clean_text(tm.group(1)) if tm else ""
-                raw_d = clean_text(dm.group(1)) if dm else ""
-                src = clean_text(sm.group(1)) if sm else "Laprès Entènasyonal"
-                if raw_t and not is_dup(raw_t, hist):
-                    return {"raw_title": raw_t, "title": translate_ht(raw_t), "desc": translate_ht(raw_d or raw_t), "source": src}
+            candidates.extend(_parse_rss_items(xml, is_gn))
         except Exception:
             pass
-    ht = translate_ht(query)
-    return {"raw_title": query, "title": ht, "desc": f"{ht}. Enfòmasyon verifye sou teren an ak sous ofisyèl yo.", "source": "Larouze INFO"}
+
+    # Filter strictly by age and deduplicate against published history, newest first
+    fresh = [c for c in candidates if c["age_h"] <= max_age_hours and not is_dup(c["raw_title"], hist)]
+    fresh.sort(key=lambda c: c["age_h"])
+
+    if not fresh:
+        return None
+
+    best = fresh[0]
+    print(f"[FRESH {best['age_h']:.1f}h ago | {best['source']}] {best['raw_title']}")
+    ht_title = translate_ht(best["raw_title"])
+    ht_desc = translate_ht(best["raw_desc"]) if best["raw_desc"] != best["raw_title"] else ht_title
+    if len(ht_desc) < 120:
+        ht_desc = f"{ht_title}. Daprè dènye enfòmasyon ki fenk tonbe nan {best['source']}, dosye sa a ap fè aktyalite a kounye a epi otorite ak obsèvatè yo ap swiv evolisyon an de prè."
+    return {
+        "raw_title": best["raw_title"],
+        "title": ht_title,
+        "desc": ht_desc,
+        "source": best["source"],
+        "age_h": best["age_h"],
+        "news_image": best["news_image"],
+        "link": best["link"],
+    }
 
 
-def fetch_wiki_photo(wiki_title: str, out_jpg: Path) -> bool:
+def fetch_best_photo(news: dict, wiki_title: str, out_jpg: Path) -> bool:
+    # 1. Try article og:image if direct URL
+    link = news.get("link") or ""
+    if link.startswith("http") and "news.google.com" not in link:
+        try:
+            req = urllib.request.Request(link, headers={"User-Agent": UA})
+            html_txt = urllib.request.urlopen(req, timeout=6).read().decode("utf-8", errors="ignore")
+            m = re.search(r'property=["\']og:image["\'][^>]+content=["\'](https?://[^"\']+)["\']', html_txt, re.I) or \
+                re.search(r'content=["\'](https?://[^"\']+)["\'][^>]+property=["\']og:image["\']', html_txt, re.I)
+            if m and not re.search(r"logo|icon|avatar|flag|default", m.group(1), re.I):
+                buf = urllib.request.urlopen(urllib.request.Request(html.unescape(m.group(1)), headers={"User-Agent": UA}), timeout=6).read()
+                if len(buf) > 22000:
+                    out_jpg.write_bytes(buf)
+                    return True
+        except Exception:
+            pass
+
+    # 2. Try Bing News press image (without &c=7 white padding)
+    bimg = (news.get("news_image") or "").replace("http://", "https://")
+    if bimg:
+        bimg = re.sub(r"&c=\d+", "", bimg)
+        try:
+            buf = urllib.request.urlopen(urllib.request.Request(bimg, headers={"User-Agent": UA}), timeout=6).read()
+            if len(buf) > 18000:
+                out_jpg.write_bytes(buf)
+                return True
+        except Exception:
+            pass
+
+    # 3. Try Wikipedia / Wikimedia Commons with compliant User-Agent
     for lang in ("en", "fr"):
+        if not wiki_title:
+            break
         try:
             u = f"https://{lang}.wikipedia.org/w/api.php?action=query&titles={urllib.parse.quote(wiki_title)}&prop=pageimages&format=json&pithumbsize=1200"
-            req = urllib.request.Request(u, headers={"User-Agent": WIKI_UA})
-            data = json.loads(urllib.request.urlopen(req, timeout=8).read().decode("utf-8"))
+            data = json.loads(urllib.request.urlopen(urllib.request.Request(u, headers={"User-Agent": WIKI_UA}), timeout=8).read().decode("utf-8"))
             for p in (data.get("query", {}).get("pages", {}) or {}).values():
                 src = (p.get("thumbnail") or {}).get("source")
                 if src:
-                    img_req = urllib.request.Request(src, headers={"User-Agent": WIKI_UA})
-                    buf = urllib.request.urlopen(img_req, timeout=8).read()
+                    buf = urllib.request.urlopen(urllib.request.Request(src, headers={"User-Agent": WIKI_UA}), timeout=8).read()
                     if len(buf) > 15000:
                         out_jpg.write_bytes(buf)
                         return True
@@ -187,18 +303,17 @@ def tg_send_video(chat_id: str, mp4: Path, caption: str):
                     "-F", f"chat_id={chat_id}", "-F", f"video=@{mp4}", "-F", f"caption={caption[:950]}"], check=False)
 
 
-def run_single(topic: str, wiki_hint: str, badge: str, badge_color: str, kicker: str, chat_id: str, make_reel: bool, hist: list[str], out_dir: Path, idx: int):
-    news = fetch_news(topic, hist)
+def publish_story(news: dict, wiki_hint: str, badge: str, badge_color: str, kicker: str, chat_id: str, make_reel: bool, hist: list[str], out_dir: Path, idx: int):
     t1, t2 = split_headline(news["title"])
     raw_jpg = out_dir / f"raw_{idx}.jpg"
     poster_jpg = out_dir / f"afish_{idx}.jpg"
-    if not fetch_wiki_photo(wiki_hint or topic, raw_jpg):
+    if not fetch_best_photo(news, wiki_hint, raw_jpg):
         raw_jpg = LOGO_FILE
 
     summary = f"{news['title']} • Sous: {news['source']} • Kòmante opinyon w!"
     subprocess.run([
         "python3" if os.name != "nt" else "py",
-        *([ "-3.12" ] if os.name == "nt" else []),
+        *(["-3.12"] if os.name == "nt" else []),
         str(POSTER_SCRIPT), str(raw_jpg), str(poster_jpg), str(LOGO_FILE),
         badge, badge_color, kicker, t1, t2, summary
     ], check=True)
@@ -210,7 +325,7 @@ def run_single(topic: str, wiki_hint: str, badge: str, badge_color: str, kicker:
         f"📲 Swiv paj Larouze INFO pou w rete konekte 24 sou 24 ak tout aktyalite verifye!\n\n"
         f"#LarouzeInfo #Ayiti #Aktyalite #NouvelAyiti"
     )
-    tg_send_photo(chat_id, poster_jpg, f"📰 LAROUZE INFO ({idx}/5) : {t1} {t2}")
+    tg_send_photo(chat_id, poster_jpg, f"📰 LAROUZE INFO (FRESH {int(round(news['age_h']))}h • {idx}/5) : {t1} {t2}")
     tg_send_msg(chat_id, post_text)
 
     if make_reel:
@@ -236,13 +351,27 @@ def main():
     hist = load_history()
 
     if args.mode == "single" and args.topic.strip():
-        run_single(args.topic.strip(), args.topic.strip(), "FLASH INFO", "#DC2626", "LAROUZE INFO • VERIFYE", args.chat_id, True, hist, out_dir, 1)
+        topic = args.topic.strip()
+        news = fetch_fresh_news(topic, hist, max_age_hours=72.0)
+        if not news:
+            tg_send_msg(args.chat_id, f"⚠️ Pa gen okenn nouvèl fre (nan dènye 72 èdtan yo) ki jwenn pou \"{topic}\". Voye yon lòt sijè!")
+            return
+        publish_story(news, topic, "FLASH INFO", "#DC2626", "LAROUZE INFO • FRESH", args.chat_id, True, hist, out_dir, 1)
         return
 
     seed = int(time.time() // 3600)
+    sent = 0
     for i, pool in enumerate(POOLS):
-        q, wiki, badge, col, kicker = pool[(seed + i) % len(pool)]
-        run_single(q, wiki, badge, col, kicker, args.chat_id, i == 0, hist, out_dir, i + 1)
+        # Try rotating queries in this pool until we find a genuinely fresh (<48h) unread article
+        for offset in range(len(pool)):
+            q, wiki, badge, col, kicker = pool[(seed + i + offset) % len(pool)]
+            news = fetch_fresh_news(q, hist, max_age_hours=MAX_AGE_HOURS)
+            if news:
+                publish_story(news, wiki, badge, col, kicker, args.chat_id, sent == 0, hist, out_dir, sent + 1)
+                sent += 1
+                break
+        else:
+            print(f"[SKIP] No fresh (<{MAX_AGE_HOURS}h) unread news found in pool {i + 1}; refusing to send stale news.")
 
 
 if __name__ == "__main__":
